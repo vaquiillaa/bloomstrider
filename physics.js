@@ -482,12 +482,15 @@
     jump: 15,
     range: 85,
     pump: 20,
-    pumpMax: 52,
+    pumpMax: 40,
     reel: 30,
     launch: 15,
     launchUp: 10,
     perfect: 7,
-    maxV: 85,
+    maxV: 62,
+    launchMax: 46, // ningún salto de cuerda sale más rápido: se puede apuntar y frenar
+    airEase: 38, // por encima, el aire frena
+    carry: 16, // lo más que te contagia una pieza que se mueve
     stick: 1.3,
     grapplePull: 9
   };
@@ -533,6 +536,31 @@
     }
   }
 
+  const capLen = (v, m) => { const l = len(v); return l > m ? scale(v, m / l) : v; };
+  const carried = (piece, p) => capLen(pointVel(piece, p), TUNE.carry); // velocidad del titán al separarte de él, sin latigazos
+
+  // Al final de cada paso nadie queda dentro de nada. Si una pata te aplasta contra el suelo, sales por el lado.
+  function unstick(P, pieces, dt, from, v0) {
+    const room = 45 * dt;
+    let moved = false;
+    for (let it = 0; it < 8; it++) {
+      let worst = null, wd = TUNE.R - 0.04, floor = false;
+      for (const pc of pieces) { const d = dist(pc, P.p); if (d < wd) { wd = d; worst = pc; } if (pc.isGround && d < TUNE.R + 0.3) floor = true; }
+      if (!worst) break;
+      let n = normalAt(worst, P.p);
+      if (floor && !worst.isGround && n[1] < 0.1) {
+        const c = toWorld(worst, worst.bc), h = norm([P.p[0] - c[0], 0, P.p[2] - c[2]]); // siempre hacia fuera desde el centro: el relieve de la planta no manda
+        n = h[0] === 0 && h[2] === 0 ? [1, 0, 0] : h;
+      }
+      P.p = add(P.p, scale(n, TUNE.R - wd)); moved = true;
+    }
+    // Sale deslizándose, no de golpe: nunca se mueve en un paso mucho más de lo que pide su velocidad
+    const base = from.piece ? toWorld(from.piece, from.lp) : from.p, dv = sub(P.p, base), l = len(dv), most = Math.max(v0, len(P.v)) * dt + room;
+    if (l > most) { P.p = add(base, scale(dv, most / l)); moved = true; }
+    if (!moved) return;
+    if (P.on) P.lp = toLocal(P.on, P.p);
+  }
+
   function finiteV(v) {
     return Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
   }
@@ -554,9 +582,19 @@
     }
   }
 
+  function launch(P) {
+    const spd = len(P.v), perfect = P.v[1] > 2 && spd > 22, top = Math.max(TUNE.launchMax, Math.min(spd, TUNE.launchMax * 1.1));
+    P.v = add(P.v, scale(norm(P.v), TUNE.launch + (perfect ? TUNE.perfect : 0)));
+    P.v[1] += TUNE.launchUp;
+    P.v = capLen(P.v, top);
+    P.rope = null; P.ropeT = 0; P.jumpBuf = 0; P.coyote = 0;
+    P.events.push({ type: 'launch', perfect, speed: len(P.v) });
+  }
+
   function step(P, input, dt, pieces, groundHeight) {
     if (!(dt > 0)) return;
     if (finiteV(P.p)) P._lastGoodP = [P.p[0], P.p[1], P.p[2]];
+    const from = { piece: P.on, lp: P.lp, p: P.p }, v0 = len(P.v);
 
     const rawWish = (input && input.wish) || [0, 0, 0];
     let wx = rawWish[0] || 0, wz = rawWish[2] || 0;
@@ -594,7 +632,7 @@
           t: 0
         };
         if (P.on) {
-          P.v = add(P.v, pointVel(P.on, P.p));
+          P.v = add(P.v, carried(P.on, P.p));
           P.on = null;
           P.coyote = 0;
           P.v[1] = Math.max(P.v[1], 0) + 7;
@@ -608,10 +646,14 @@
       P.hookBuf = 0;
       P.events.push({ type: 'hookfail' });
     } else if (!hook && P.rope) {
-      P.rope = null;
-      P.v[1] += 4;
-      P.ropeT = 0.18; // soltar el gancho un pelo antes que Espacio también cuenta como salto largo
-      P.events.push({ type: 'release' });
+      // Soltar con velocidad ya es el salto largo: no hace falta otro botón
+      if (!P.reeling && P.rope.t > 0.2 && len(P.v) > 13) launch(P);
+      else {
+        P.rope = null;
+        P.v[1] += 4;
+        P.ropeT = 0.18;
+        P.events.push({ type: 'release' });
+      }
     }
 
     if (P.on) {
@@ -662,10 +704,11 @@
           const pc = pieces[i];
           const d = dist(pc, P.p);
           const sc = pc === P.on ? d - 0.2 : d;
-          if (sc < bestScore) { bestScore = sc; best = pc; bestD = d; }
+          if (sc < bestScore && !(P.on.isGround && pc !== P.on && d < TUNE.R + 0.5 && normalAt(pc, P.p)[1] < -0.2)) // desde el suelo no se pasa a la planta de una pata que baja
+          { bestScore = sc; best = pc; bestD = d; }
         }
         if (!best || (it === 0 && bestD - TUNE.R > TUNE.stick)) {
-          P.v = add(P.v, pointVel(P.on, P.p));
+          P.v = add(P.v, carried(P.on, P.p));
           P.on = null;
           break;
         }
@@ -684,7 +727,7 @@
             P.p = add(P.p, scale(onorm, TUNE.R - od));
             // Rincón entre dos piezas: si empuja contra la otra, pasa a trepar por ella en vez de atascarse
             const rel = sub(add(P.v, pointVel(P.on, P.p)), pointVel(pc, P.p));
-            if (it === 0 && dot(rel, onorm) < -0.4 * len(rel) && len(rel) > 1) { P.v = rel; P.on = pc; break; }
+            if (it === 0 && !(P.on.isGround && onorm[1] < -0.2) && dot(rel, onorm) < -0.4 * len(rel) && len(rel) > 1) { P.v = rel; P.on = pc; break; }
           }
         }
       }
@@ -697,10 +740,10 @@
         P.v = sub(P.v, scale(P.n, dot(P.v, P.n)));
 
         if (!P.on.climb && P.steep) {
-          P.v = add(P.v, pointVel(P.on, P.p));
+          P.v = add(P.v, carried(P.on, P.p));
           P.on = null;
         } else if (P.jumpBuf > 0) {
-          const pv = pointVel(P.on, P.p);
+          const pv = carried(P.on, P.p);
           const upPart = TUNE.jump * (1 - 0.35 * s);
           const nPart = TUNE.jump * 0.55 * s;
           P.v = [
@@ -721,22 +764,7 @@
 
       // Launch while roped
       if ((P.rope || P.ropeT > 0) && jump) {
-        P.ropeT = 0;
-        const spd = len(P.v);
-        const vyBefore = P.v[1];
-        const dirV = spd > 1e-6 ? scale(P.v, 1 / spd) : [0, 0, 0];
-        const perfect = vyBefore > 2 && spd > 22;
-        const boost = TUNE.launch + (perfect ? TUNE.perfect : 0);
-        P.v = [
-          P.v[0] + dirV[0] * boost,
-          P.v[1] + dirV[1] * boost + TUNE.launchUp,
-          P.v[2] + dirV[2] * boost
-        ];
-        clampVel(P.v);
-        P.rope = null;
-        P.jumpBuf = 0;
-        P.coyote = 0;
-        P.events.push({ type: 'launch', perfect, speed: len(P.v) });
+        launch(P);
       } else if (!P.rope && P.coyote > 0 && P.jumpBuf > 0) {
         P.v[1] = Math.max(P.v[1], 0) + TUNE.jump;
         P.coyote = 0;
@@ -760,9 +788,12 @@
           P.v[2] += wish[2] * TUNE.airAccel * sdt;
         }
 
+        const fast = len(P.v);
+        if (!P.rope && fast > TUNE.airEase) P.v = scale(P.v, 1 - (1 - TUNE.airEase / fast) * Math.min(1, 1.6 * sdt));
+
         if (P.rope) {
           const A = toWorld(P.rope.piece, P.rope.la);
-          const Av = pointVel(P.rope.piece, A);
+          const Av = carried(P.rope.piece, A);
           let dir = norm(sub(A, P.p));
           P.rope.t += sdt;
 
@@ -797,7 +828,7 @@
             P.p = add(P.p, scale(dir, corr));
             const vr = dot(sub(P.v, Av), dir);
             const wanted = grip ? TUNE.reel * 0.9 : 0;
-            if (vr < wanted) P.v = add(P.v, scale(dir, wanted - vr));
+            if (vr < wanted) P.v = add(P.v, scale(dir, Math.min(wanted - vr, Math.max(0, -vr) + 110 * sdt))); // la recogida acelera, no da un tirón
           }
           clampVel(P.v);
         } else {
@@ -817,7 +848,7 @@
           const vn = dot(rel, n);
           if (vn < 0) {
             rel = sub(rel, scale(n, vn));
-            P.v = add(pv, rel);
+            P.v = capLen(add(pv, rel), Math.max(len(P.v), TUNE.carry)); // un golpe del titán te aparta, no te dispara
           }
 
           if (P.noStick <= 0) {
@@ -840,7 +871,7 @@
               P.on = pc;
               P.belly = pc.name === 'body' && n[1] < -0.15;
               P.n = n;
-              P.v = sub(rel, scale(n, dot(rel, n)));
+              P.v = capLen(sub(rel, scale(n, dot(rel, n))), TUNE.run * 1.8); // al caer no sigue patinando
               P.lp = toLocal(pc, P.p);
               P.airT = 0;
               P.coyote = 0.12;
@@ -865,6 +896,7 @@
       }
     }
 
+    unstick(P, pieces, dt, from, v0);
     sanitize(P);
   }
 

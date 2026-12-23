@@ -28,7 +28,7 @@
       : F.nodes.filter((n) => n.phase === F.phase && !F.broken.has(n.id)).slice(0, 1); // lomo y cabeza, de uno en uno
 
     F.reset = () => {
-      Object.assign(F, { phase: 1, hp: 3, t: 0, time: 0, heartHits: 0, pulse: null, warn: 0, shaking: 0, heal: 0, carry: false, goal: GOALS[1], hint: 0, falls: 0, hits: 0 });
+      Object.assign(F, { phase: 1, hp: 3, t: 0, time: 0, heartHits: 0, pulse: null, warn: 0, shaking: 0, heal: 0, carry: false, goal: GOALS[1], hint: F.skipBasics ? 6 : 0, falls: 0, hits: 0 });
       for (const n of F.nodes) n.rip = 0;
       F.ripping = null; F.done = false;
       F.broken.clear(); F.waves.length = F.rings.length = F.events.length = 0;
@@ -132,7 +132,7 @@
 
       // --- Patas: levanta la más cercana y pisa ---
       if (F.phase === 1 || F.phase === 4) {
-        if ((stompT -= dt) <= 0 && !liftLeg && F.phase === 1) {
+        if (F.hint >= STEPS.length - 1 && (stompT -= dt) <= 0 && !liftLeg && F.phase === 1) {
           let best = null, bd = 62;
           for (const L of ['FL', 'FR', 'BL', 'BR']) { const d = len(sub(titan.byName['lo' + L].pos, P.p)); if (d < bd) { bd = d; best = L; } }
           if (best) { liftLeg = best; liftT = R.stompHold; emit('lift', { leg: best }); }
@@ -231,14 +231,39 @@
     }
     F.idle = () => { titan.ctrl.look = null; };
 
-    // --- Enseñar los controles una sola vez, cuando tocan ---
-    const HINTS = ['hook', 'launch', 'grip', 'go'];
+    // --- Un solo botón: el gancho también agarra (sacudidas y nudos) y sube al lomo sin pedir otra tecla ---
+    let held = false;
+    F.control = (hook, grip) => {
+      const c = !held && hook && P.on && !P.on.isGround && F.phase < 5;
+      if (c && ((F.phase === 2 || F.phase === 3) && (F.warn > 0 || F.shaking > 0) && onTop(P.on) || nearKnot())) held = true;
+      if (!hook) held = false; // hasta soltarlo no vuelve a lanzar la cuerda
+      const pull = P.rope && P.rope.t > 0.25 && (F.phase === 2 || F.phase === 3) && !/arch|pillar|spire/.test(P.rope.piece.name);
+      return { hook: hook && !held, grip: !!(grip || held && P.on || pull) };
+    };
+    const nearKnot = () => (F.phase === 2 || F.phase === 3) && F.active().some((n) => len(sub(P.p, F.nodePos(n))) < n.r + 1.6);
+
+    // --- Tutorial: cada paso espera a que lo hagas de verdad ---
+    const STEPS = ['move', 'look', 'jump', 'hook', 'launch', 'chain', 'knot'];
+    let walked = 0, yaw0 = null, turned = 0, swings = 0;
+    F.STEPS = STEPS; F.skipBasics = false;
+    F.see = (yaw) => { if (yaw0 !== null) turned += Math.abs(yaw - yaw0); yaw0 = yaw; };
     function hints(dt) {
       hintT += dt;
-      const id = HINTS[F.hint];
-      F.hintId = F.phase < 5 && id ? id : null;
-      const ok = id === 'hook' ? P.rope && P.rope.t > 0.8 : id === 'launch' ? P.events.some((e) => e.type === 'launch') : id === 'grip' ? (P.gripping || (P.rope && P.reeling)) : hintT > 9;
-      if ((ok && hintT > 1) || hintT > (id === 'hook' ? 60 : 18)) { F.hint++; hintT = 0; }
+      const id = STEPS[F.hint], ev = (t) => P.events.some((e) => e.type === t);
+      F.now = false;
+      if (F.phase === 1 && id) {
+        F.hintId = id;
+        if (id === 'move' && P.on) walked += Math.hypot(P.v[0], P.v[2]) * dt;
+        F.now = (id === 'launch' || id === 'chain' && swings < 1) && !!P.rope && P.rope.t > 0.35 && P.v[1] > 5 && len(P.v) > 15; // el momento bueno para soltar
+        if (id === 'chain' && ev('launch')) swings++;
+        const ok = id === 'move' ? walked > 7 : id === 'look' ? turned > 0.9 || hintT > 9 : id === 'jump' ? ev('jump') : id === 'hook' ? P.rope && P.rope.t > 0.45
+          : id === 'launch' ? ev('launch') : id === 'chain' ? swings >= 2 : F.broken.size > 0;
+        if (F.broken.size) F.hint = STEPS.length;
+        else if (ok && (hintT > 0.8 || id === 'launch')) { F.hint++; hintT = 0; turned = 0; emit('learned', { step: F.hint }); }
+      } else if (F.phase === 2 || F.phase === 3) { // lomo y cabeza: solo lo que toca ahora
+        const up = onTop(P.on) && P.p[1] > body.pos[1] + 6;
+        F.hintId = F.ripping ? 'rip' : up || F.broken.size > 5 || F.phase === 3 ? null : 'climb';
+      } else F.hintId = F.phase === 4 && F.heartHits === 0 ? 'dive' : null;
     }
 
     F.reset();

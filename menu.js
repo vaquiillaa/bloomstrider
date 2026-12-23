@@ -26,30 +26,32 @@
   const CTRL_DESKTOP = [
     ['W A S D', L('moverse y trepar')],
     [L('Flechas o ratón'), L('mirar')],
-    [L('E o clic (mantener)'), L('gancho')],
-    [L('Espacio'), L('saltar · en la cuerda, salto largo')],
-    [L('Mayús o clic derecho'), L('agarrarse · en la cuerda, recogerla')],
+    [L('E o clic (mantener)'), L('gancho · en el titán, agarrarse')],
+    [L('Soltar E o clic'), L('salir volando')],
+    [L('Espacio'), L('saltar')],
     ['Esc', L('pausa')],
   ];
   const CTRL_TOUCH = [
     [L('Pulgar izquierdo'), L('moverse')],
     [L('Arrastrar a la derecha'), L('mirar')],
-    [L('Gancho (mantener)'), L('colgarse')],
-    [L('Salto'), L('saltar · en la cuerda, salto largo')],
-    [L('Agarre'), L('aferrarse · en la cuerda, recogerla')],
+    [L('Gancho (mantener)'), L('gancho · en el titán, agarrarse')],
+    [L('Soltar Gancho'), L('salir volando')],
+    [L('Salto'), L('saltar')],
   ];
-  const HINTS_DESK = {
-    hook: L('Mira a la roca y mantén E o el clic para lanzar el gancho'),
-    launch: L('En plena subida, Espacio: salto largo'),
-    grip: L('Mayús recoge la cuerda y te agarra al titán'),
-    go: L('Colúmpiate entre las patas y atraviesa los nudos a toda velocidad'),
+  // Tutorial: [qué hacer, con qué (teclado), con qué (táctil)]
+  const HINTS = {
+    move: [L('Camina hacia el titán'), 'W A S D', L('Pulgar izquierdo')],
+    look: [L('Mira a tu alrededor'), L('Flechas o ratón'), L('Arrastra a la derecha')],
+    jump: [L('Salta'), L('Espacio'), L('Botón Salto')],
+    hook: [L('Mira a una roca y cuélgate'), L('Mantén E o clic'), L('Mantén Gancho')],
+    launch: [L('Balancéate y suelta al subir'), L('Suelta E o clic'), L('Suelta Gancho')],
+    chain: [L('Otra vez: cuélgate y suelta al subir'), L('Mantén y suelta'), L('Mantén y suelta')],
+    knot: [L('Lánzate contra un nudo morado'), L('Cuélgate cerca y suelta hacia él'), L('Cuélgate cerca y suelta hacia él')],
+    climb: [L('Engánchate a su costado: la cuerda te sube'), L('Mantén E o clic'), L('Mantén Gancho')],
+    rip: [L('Arranca el nudo'), L('Mantén E o clic'), L('Mantén Gancho')],
+    dive: [L('Baja por su costado y lánzate al corazón'), L('Cuélgate cerca y suelta hacia él'), L('Cuélgate cerca y suelta hacia él')],
   };
-  const HINTS_TOUCH = {
-    hook: L('Mira a la roca y mantén Gancho'),
-    launch: L('En plena subida, toca Salto'),
-    grip: L('Agarre recoge la cuerda y te sujeta'),
-    go: L('Colúmpiate entre las patas y atraviesa los nudos a toda velocidad'),
-  };
+  const HOLD = [L('Mantén E o clic'), L('Mantén Gancho')], LET = [L('Suelta E o clic'), L('Suelta Gancho')];
 
   function readSafeArea() {
     const out = { top: 0, right: 0, bottom: 0, left: 0 };
@@ -1420,7 +1422,7 @@
       }
       if (touchUI) {
         touchUI.ring.mesh.geometry.dispose(); touchUI.ring.mat.dispose(); touchUI.ring.t.dispose(); gTouch.remove(touchUI.ring.mesh);
-        touchUI.knob.dispose(); touchUI.hook.dispose(); touchUI.jump.dispose(); touchUI.grip.dispose(); touchUI.pause.dispose();
+        touchUI.knob.dispose(); touchUI.hook.dispose(); touchUI.jump.dispose(); touchUI.pause.dispose();
         touchUI = null;
       }
     }
@@ -1592,9 +1594,9 @@
       goal.restY = pxY(safe.top + (portrait || W * 0.5 - goalW * 0.5 < lifeStartX + 140 + progW ? 86 : 44)); // debajo si pisaría las runas
       goal.mesh.visible = false;
 
-      const hintW = portrait ? Math.round(W * 0.86) : touch ? clamp(W * 0.42, 320, 520) : clamp(W * 0.48, 340, 520), hintH = portrait ? 72 : 62;
+      const hintW = portrait ? Math.round(W * 0.86) : touch ? clamp(W * 0.42, 320, 520) : clamp(W * 0.5, 360, 600), hintH = portrait ? 92 : touch ? 74 : 92;
       const hintBottom = touch ? (portrait ? safe.bottom + 252 : safe.bottom + 46) : Math.max(safe.bottom + 42, 46);
-      const hint = createStone(gHud, { kind: 'tablet', darkLit: true, label: '', w: hintW, h: hintH, depth: 18, x: 0, y: pxY(H - hintBottom), rot: 0.014, seed: 86 });
+      const hint = createStone(gHud, { kind: 'tablet', big: true, darkLit: true, label: '', w: hintW, h: hintH, depth: 18, x: 0, y: pxY(H - hintBottom), rot: 0.014, seed: 86 });
       hint.restY = pxY(H - hintBottom);
       hint.mesh.visible = false;
 
@@ -1612,16 +1614,14 @@
         knob.mesh.visible = false;
         const hx = W - safe.right - 72, hy = H - safe.bottom - 74;
         const hook = createStone(gTouch, { kind: 'pebble', icon: 'hook', pebble: true, w: 92, h: 92, depth: 18, x: pxX(hx), y: pxY(hy), rot: -0.04, seed: 102, opacity: 0.85 });
-        const jump = createStone(gTouch, { kind: 'pebble', icon: 'jump', pebble: true, w: 66, h: 66, depth: 16, x: pxX(hx - 90), y: pxY(hy - 42), rot: 0.05, seed: 103, opacity: 0.85 });
-        const grip = createStone(gTouch, { kind: 'pebble', icon: 'grip', pebble: true, w: 66, h: 66, depth: 16, x: pxX(hx - 10), y: pxY(hy - 102), rot: -0.05, seed: 104, opacity: 0.85 });
+        const jump = createStone(gTouch, { kind: 'pebble', icon: 'jump', pebble: true, w: 74, h: 74, depth: 16, x: pxX(hx - 96), y: pxY(hy - 30), rot: 0.05, seed: 103, opacity: 0.85 });
         const pauseBtn = createStone(gTouch, { kind: 'pebble', icon: 'pause', pebble: true, w: 48, h: 48, depth: 14, x: pxX(W - safe.right - 36), y: pxY(safe.top + 32), rot: 0.03, seed: 105, opacity: 0.85 });
         touchUI = {
-          ring, knob, hook, jump, grip, pause: pauseBtn,
+          ring, knob, hook, jump, pause: pauseBtn,
           btns: [
             { id: 'pause', s: pauseBtn, sx: W - safe.right - 36, sy: safe.top + 32, r: 30 },
             { id: 'hook', s: hook, sx: hx, sy: hy, r: 52 },
-            { id: 'jump', s: jump, sx: hx - 90, sy: hy - 42, r: 39 },
-            { id: 'grip', s: grip, sx: hx - 10, sy: hy - 102, r: 39 },
+            { id: 'jump', s: jump, sx: hx - 96, sy: hy - 30, r: 44 },
           ],
         };
       }
@@ -1684,7 +1684,7 @@
       enterScreen('ctrl', true);
     }
     function openShrine() {
-      subScreen = 'shrine'; skinIdx = opts.progress.SKINS.indexOf(opts.progress.skin());
+      subScreen = 'shrine'; shrineA = null; shrineDrag = 0; skinIdx = opts.progress.SKINS.indexOf(opts.progress.skin());
       buildUI(); enterScreen('shrine', true); say(L('Altar'));
     }
     function closeControls() {
@@ -1737,12 +1737,12 @@
     const touches = new Map();
     const JOY_R = 46;
     let joyId = null, joyCx = 0, joyCy = 0;
-    const touchPressed = { hook: 0, jump: 0, grip: 0, pause: 0 };
+    const touchPressed = { hook: 0, jump: 0, pause: 0 };
 
     function resetTouch() {
       touches.clear();
       joyId = null;
-      touchPressed.hook = touchPressed.jump = touchPressed.grip = touchPressed.pause = 0;
+      touchPressed.hook = touchPressed.jump = touchPressed.pause = 0;
       if (touch) {
         input.mx = 0; input.my = 0; input.hook = false; input.grip = false; input.jump = false;
       }
@@ -1770,7 +1770,7 @@
           const b = buttons[activeScreenKey()][idx];
           b.triggerSweep();
           spawnSpark(b.baseX, b.baseY, b.w * 0.7, 4);
-        }
+        } else if (subScreen === 'shrine') dragX = sx;
         return;
       }
       if (!touch) return;
@@ -1785,7 +1785,6 @@
         touches.set(e.pointerId, { role: 'look', btn: bid, sx, sy, lx: sx, ly: sy });
         touchPressed[bid]++;
         if (bid === 'hook') input.hook = true;
-        if (bid === 'grip') input.grip = true;
         if (bid === 'jump') input.jump = true;
         return;
       }
@@ -1809,6 +1808,7 @@
     function onPointerMove(e) {
       const sx = e.clientX, sy = e.clientY;
       if (curMode !== 'play') {
+        if (dragX !== null) { shrineDrag += (sx - dragX) * 0.012; dragX = sx; return; }
         if (e.pointerType === 'touch') return;
         const idx = hitButton(sx, sy);
         if (idx !== hoverIdx) {
@@ -1845,6 +1845,7 @@
 
     function onPointerUp(e) {
       const sx = e.clientX, sy = e.clientY;
+      dragX = null;
       if (curMode !== 'play') {
         if (pressIdx >= 0) {
           const hit = hitButton(sx, sy);
@@ -1864,7 +1865,6 @@
       if (t.btn) {
         touchPressed[t.btn] = Math.max(0, touchPressed[t.btn] - 1);
         if (t.btn === 'hook' && !touchPressed.hook) input.hook = false;
-        if (t.btn === 'grip' && !touchPressed.grip) input.grip = false;
         if (t.btn === 'pause' && e.type === 'pointerup' && hitTouchBtn(sx, sy) === 'pause') opts.pause?.();
       }
     }
@@ -1923,7 +1923,7 @@
       else if (e.type === 'hurt') hurtT = 0.5;
       else if (e.type === 'wave') { if (waveCount < 2) { waveCount++; showTemp(L('¡Salta la ola!'), 2.3); } }
       else if (e.type === 'weak') showTemp(L('Más rápido'), 1.8);
-      else if (e.type === 'ripme') showTemp(touch ? L('Mantén Agarre para arrancarlo') : L('Mantén Mayús para arrancarlo'), 2.5);
+      else if (e.type === 'ripme') showTemp(L('Arranca el nudo'), 2.5, HOLD[+!!touch]);
       else if (e.type === 'pulsewarn') showTemp(L('¡Aléjate!'), 2.0);
       else if (e.type === 'down') showTemp(L('El titán te devuelve al suelo'), 3.0);
       else if (e.type === 'heal') {
@@ -2044,8 +2044,9 @@
 
       // Losa de objetivo (baja desde arriba, 5 s y sube; siempre oscura con crema, dorada los primeros 0.5 s)
       if (fight.goal && fight.goal !== lastGoal && fight.phase !== 5) showGoal(fight.goal);
-      if (goalT > 0) goalT -= dt;
-      const gTargetY = goalT > 0 ? hud.goal.restY : H * 0.5 + hud.goal.h + 24;
+      const lesson = fight.phase === 1 && fight.hint < 6; // de uno en uno: el objetivo espera a que acabe la lección
+      if (goalT > 0 && !lesson) goalT -= dt;
+      const gTargetY = goalT > 0 && !lesson ? hud.goal.restY : H * 0.5 + hud.goal.h + 24;
       hud.goal.curY = damp(hud.goal.curY, gTargetY, 7.5, dt);
       hud.goal.mesh.position.set(0, hud.goal.curY, 2);
       hud.goal.mesh.visible = hud.goal.curY < H * 0.5 + hud.goal.h + 18;
@@ -2063,11 +2064,13 @@
       let hText = '', hSub = '', urgent = false;
       if (!phase6) {
         if (fight.warn > 0) {
-          hText = L('¡Agárrate!'); hSub = touch ? L('Agarre') : L('Mayús'); urgent = true;
+          hText = L('¡Agárrate!'); hSub = HOLD[+!!touch]; urgent = true;
         } else if (tempMsg) {
           hText = tempMsg.text; hSub = tempMsg.sub || ''; urgent = true;
         } else if (fight.hintId) {
-          hText = (touch ? HINTS_TOUCH : HINTS_DESK)[fight.hintId] || '';
+          const h = HINTS[fight.hintId], n = fight.phase === 1 ? fight.STEPS.indexOf(fight.hintId) + 1 : 0;
+          hText = fight.now ? L('¡Ahora, suelta!') : h[touch ? 2 : 1]; hSub = fight.now ? LET[+!!touch] : h[0]; urgent = fight.now;
+          if (n && !touch && !fight.now && !fight.skipBasics) hSub += ' · ' + n + ' ' + L('de') + ' ' + fight.STEPS.length;
         }
       }
       const hk = hText + '|' + hSub;
@@ -2270,16 +2273,17 @@
     const _cPos = new THREE.Vector3(), _cAim = new THREE.Vector3();
     const _prevP = new THREE.Vector3(), _prevQ = new THREE.Quaternion(), _targQ = new THREE.Quaternion();
     let cinInit = false, lastCinMode = '';
+    let shrineA = null, shrineDrag = 0, dragX = null;
 
     function cinematic(camera, mode, titan, t, dt, P) {
       const portrait = camera.aspect < 1;
       const targetFov = portrait ? 62 : 50;
       const gh = globalThis.WORLD?.height;
       const mt = still ? 0 : t;
-      if (subScreen === 'shrine') { // retrato del héroe, de tres cuartos y girando despacio
-        const h = globalThis.GAME.view.hero.group, f = _cAim.set(0, 0, 1).applyQuaternion(h.quaternion), a = Math.atan2(f.x, f.z) + 2.5 - mt * 0.35, d = portrait ? 5.6 : 4.4;
+      if (subScreen === 'shrine') { // retrato del héroe quieto, de tres cuartos; se gira arrastrando
+        const h = globalThis.GAME.view.hero.group, f = _cAim.set(0, 0, 1).applyQuaternion(h.quaternion), a = (shrineA ??= Math.atan2(f.x, f.z) + 0.55) - shrineDrag, d = portrait ? 6.4 : 5.2;
         camera.position.set(h.position.x + Math.sin(a) * d, h.position.y + 1.7, h.position.z + Math.cos(a) * d);
-        camera.up.set(0, 1, 0); camera.lookAt(h.position.x, h.position.y + (portrait ? 0.55 : 0.85), h.position.z);
+        camera.up.set(0, 1, 0); camera.lookAt(h.position.x, h.position.y + (portrait ? 0.75 : 1), h.position.z);
         camera.fov = 40; camera.updateProjectionMatrix(); lastCinMode = 'shrine'; cinInit = false;
         return;
       }

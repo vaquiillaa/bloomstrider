@@ -42,15 +42,95 @@ globalThis.createHero = function createHero(THREE, art, scene, { still = false }
   const A = [mkArm(-1), mkArm(1)];
   const head = G(chest, 0, 0.55, 0.01), hd = G(head, 0, 0.21, 0);
   add(hd, art.lump(0.25, 0.06, 2, 0.96), skin);
-  add(hd, art.lump(0.16, 0.2, 1, 0.52), hair, 0, 0.15, 0.15).scale.set(1.25, 0.65, 0.72);
+  const fringe = add(hd, art.lump(0.16, 0.2, 1, 0.52), hair, 0, 0.15, 0.15); fringe.scale.set(1.25, 0.65, 0.72);
   const eyes = [-1, 1].map((s) => add(hd, new THREE.SphereGeometry(0.038, 8, 6), ink, s * 0.09, 0.0, 0.232));
   const hood = (z1) => art.grid(18, 10, (u, v, out) => {
     const phi = mix(-Math.PI * 0.68, Math.PI * 0.68, u), w = Math.pow(v, 1.15);
     out.set(Math.sin(phi) * mix(0.29, 0.03, w), Math.cos(phi) * mix(0.3, 0.03, w) + 0.03 - 0.1 * v * v, mix(0.14 - Math.pow(Math.sin(phi * 0.7), 2) * 0.06, z1, Math.pow(v, 0.85)));
   }, (u, v) => (v < 0.09 ? 0xe8a93c : v > 0.72 ? 0x174f5c : 0x2a7f86));
   const hoodMesh = add(hd, hood(-0.46), hoodMat);
+  // ---------- Trajes: cada aspecto tiene su propia silueta (cabeza, espalda, hombros, cintura) ----------
+  const leaf = (len, w, cup = 0.25) => art.grid(4, 6, (u, v, o) => { const x = (u - 0.5) * 2, k = Math.pow(Math.sin(Math.PI * Math.min(0.97, 0.12 + v * 0.86)), 0.8); o.set(x * w * k, v * len, cup * len * (v * v - 0.3 * (1 - x * x) * k)); });
+  const horn = (pts, r) => { const c = new THREE.CatmullRomCurve3(pts.map((p) => V(...p))), g = new THREE.TubeGeometry(c, 10, r, 6), at = g.attributes.position, o = V(), p = V(); for (let i = 0; i < at.count; i++) { const k = Math.floor(i / 7) / 10; c.getPointAt(k, o); p.fromBufferAttribute(at, i).sub(o).multiplyScalar(1 - 0.9 * k).add(o); at.setXYZ(i, p.x, p.y, p.z); } g.computeVertexNormals(); return g; };
+  const two = (c, o) => M(c, { side: THREE.DoubleSide, ...o }), lit = (c) => new THREE.MeshBasicMaterial({ color: c });
+  const both = (f) => [-1, 1].forEach(f);
+  const put = (m, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) => { m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); return m; };
+  const ring = (p, geo, mat, n, r, y, tilt, z = 0) => { for (let i = 0; i < n; i++) { const g = G(p, 0, y, z); g.rotation.y = i / n * TAU; put(add(g, geo, i % 2 && mat[1] ? mat[1] : mat[0], 0, 0, r), tilt); } };
+  // Cada traje: { hood, cape, scarf } dice qué conserva de la ropa base; build(cabeza, pecho, cadera, brazos) añade lo suyo
+  const SUITS = {
+    teal: { hood: 1, cape: 1, scarf: 1 },
+    sprout: { cape: 0, scarf: 0, build(h, c, p, arm) { // semilla con dos hojas enormes, capa y falda de hojas
+      const g = two(0x7fb23a), d = two(0x4c7d34), nut = M(0x8a5a30);
+      put(add(h, new THREE.SphereGeometry(0.3, 16, 8, 0, TAU, 0, 1.45), nut, 0, 0.05, -0.02), -0.12);
+      add(h, horn([[0, 0.3, -0.03], [0.03, 0.45, -0.04], [0, 0.6, 0]], 0.04), d);
+      both((s) => put(add(h, leaf(0.62, 0.2, 0.45), s > 0 ? g : d, 0, 0.52, -0.02), 0.35, s * 1.45, 0));
+      ring(p, leaf(0.36, 0.13, 0.1), [g, d], 9, 0.17, 0.08, 2.65);
+      for (let i = 0; i < 5; i++) put(add(c, leaf(0.62 - i % 2 * 0.1, 0.17, 0.12), i % 2 ? d : g, (i - 2) * 0.09, 0.44, -0.17), -2.85, 0, (i - 2) * 0.16);
+      both((s) => put(add(arm[s > 0 ? 1 : 0].up, leaf(0.3, 0.13), g, 0, 0.06, 0), 0, 0, s * -2.0));
+    } },
+    ember: { cape: 0, scarf: 1, build(h, c, p, arm) { // caballero de brasas: yelmo con cuernos y cresta de fuego
+      const iron = M(0x3b2430), f1 = lit(0xff7a22), f2 = lit(0xffc445);
+      put(add(h, new THREE.SphereGeometry(0.3, 16, 10, 0, TAU, 0, 1.5), iron, 0, 0.02, -0.03), -0.18);
+      add(h, new THREE.TorusGeometry(0.285, 0.03, 6, 18).rotateX(1.4), brass, 0, 0.055, -0.02);
+      both((s) => add(h, horn([[s * 0.24, 0.12, 0], [s * 0.46, 0.16, 0.02], [s * 0.55, 0.36, 0.06], [s * 0.46, 0.56, 0.14]], 0.075), brass));
+      for (let i = 0; i < 6; i++) { const a = -0.75 + i * 0.42; put(add(h, new THREE.ConeGeometry(0.085, 0.4 - Math.abs(i - 2) * 0.05, 5).translate(0, 0.17, 0), i % 2 ? f2 : f1, 0, Math.cos(a) * 0.29, -Math.sin(a) * 0.29 - 0.03), -a - 0.45); }
+      both((s) => { const u = arm[s > 0 ? 1 : 0].up; add(u, new THREE.SphereGeometry(0.16, 10, 6, 0, TAU, 0, 1.7), iron, s * 0.03, 0.01); for (let i = 0; i < 3; i++) put(add(u, new THREE.ConeGeometry(0.045, 0.2, 5).translate(0, 0.1, 0), brass, s * 0.06, 0.1, (i - 1) * 0.09), (i - 1) * 0.5, 0, s * -0.7); });
+      ring(p, new THREE.BoxGeometry(0.13, 0.24, 0.035), [iron], 8, 0.23, -0.03, -0.2);
+      put(add(c, new THREE.OctahedronGeometry(0.08), f2, 0, 0.27, 0.19), 0, 0, 0, 1, 1.3, 0.6);
+    } },
+    storm: { cape: 1, scarf: 0, build(h, c, p, arm) { // mago de la tormenta: sombrero de pico y rayos a la espalda
+      const hat = two(0x3a3f8f), gold = lit(0xffe05c), dark = two(0x1e2154);
+      add(h, new THREE.LatheGeometry([[0.62, 0.02], [0.5, 0.075], [0.3, 0.11], [0.26, 0.2]].map(([x, y]) => new THREE.Vector2(x, y)), 20), hat);
+      add(h, horn([[0, 0.12, 0], [0, 0.42, -0.02], [0.03, 0.7, -0.14], [0.12, 0.82, -0.38]], 0.27), hat);
+      add(h, new THREE.TorusGeometry(0.265, 0.035, 6, 18).rotateX(Math.PI / 2), gold, 0, 0.17);
+      const bolt = new THREE.ExtrudeGeometry(new THREE.Shape([[0.02, 0.42], [-0.13, 0.02], [-0.02, 0.05], [-0.08, -0.4], [0.14, 0.12], [0.03, 0.1], [0.13, 0.42]].map(([x, y]) => new THREE.Vector2(x, y))), { depth: 0.04, bevelEnabled: false });
+      both((s) => put(add(c, bolt, gold, s * 0.36, 0.55, -0.24), 0, 0, s * -0.55, 1.15));
+      put(add(h, bolt, gold, 0, 0.32, 0.24), -0.15, 0, 0, 0.32);
+      add(p, new THREE.LatheGeometry([[0.2, 0.12], [0.27, -0.1], [0.36, -0.34]].map(([x, y]) => new THREE.Vector2(x, y)), 16), dark);
+      both((s) => add(arm[s > 0 ? 1 : 0].fore, new THREE.CylinderGeometry(0.075, 0.15, 0.2, 10, 1, true), hat, 0, -0.1));
+    } },
+    feather: { cape: 0, scarf: 0, build(h, c, p, arm) { // ave: máscara con pico, cresta y dos alas
+      const w = two(0xf6efe4), b = two(0x6cb7d8), k = M(0xe8a93c);
+      put(add(h, new THREE.SphereGeometry(0.295, 16, 10, 0, TAU, 0, 1.62), w, 0, 0.02, -0.03), -0.3);
+      put(add(h, new THREE.ConeGeometry(0.085, 0.3, 6), k, 0, 0.1, 0.36), 1.85, 0, 0, 1, 1, 0.75);
+      for (let i = 0; i < 5; i++) put(add(h, leaf(0.5 - i * 0.05, 0.075, -0.3), i % 2 ? w : b, 0, 0.24 - i * 0.045, 0.04 - i * 0.075), -0.35 - i * 0.32);
+      both((s) => { for (let i = 0; i < 7; i++) put(add(c, leaf(0.98 - i * 0.09, 0.1, 0.08), i % 2 ? b : w, s * 0.1, 0.42 - i * 0.03, -0.2 - i * 0.012), -0.3, 0, s * -(0.75 + i * 0.3)); for (let i = 0; i < 3; i++) put(add(arm[s > 0 ? 1 : 0].fore, leaf(0.26, 0.07), i % 2 ? b : w, s * 0.05, -0.03 - i * 0.06), 0, 0, s * -2.3); });
+      for (let i = 0; i < 5; i++) put(add(p, leaf(0.55, 0.09, 0.1), i % 2 ? w : b, (i - 2) * 0.05, 0.02, -0.18), -2.3, 0, (i - 2) * 0.24);
+    } },
+    root: { hood: 0, cape: 1, scarf: 0, build(h, c, p, arm) { // espíritu del bosque: cráneo de ciervo y astas
+      const bone = M(0xe6d6b8), wood = M(0x5b4038), moss = M(0x5f7d3a), eye = lit(0xd98aff);
+      put(add(h, new THREE.SphereGeometry(0.29, 14, 10), moss, 0, 0.05, -0.07));
+      put(add(h, art.lump(0.24, 0.07, 2, 1), bone, 0, 0.07, 0.09), 0.15, 0, 0, 0.98, 0.85, 0.95);
+      put(add(h, limb(0.15, 0.085, 0.36), bone, 0, 0.05, 0.2), -0.85);
+      both((s) => { put(add(h, ball(0.055), eye, s * 0.125, 0.085, 0.29), 0, 0, 0, 1, 1.1, 0.7);
+        add(h, horn([[s * 0.12, 0.22, 0.02], [s * 0.3, 0.42, -0.04], [s * 0.42, 0.66, 0], [s * 0.36, 0.96, 0.08]], 0.05), wood);
+        add(h, horn([[s * 0.29, 0.41, -0.04], [s * 0.5, 0.48, 0.03], [s * 0.66, 0.64, 0.08]], 0.038), wood); add(h, horn([[s * 0.4, 0.62, 0], [s * 0.56, 0.74, -0.06], [s * 0.6, 0.94, -0.06]], 0.034), wood);
+        const u = arm[s > 0 ? 1 : 0]; add(u.up, art.lump(0.16, 0.25, 1, 0.75), moss, s * 0.03, 0.03); add(u.fore, horn([[s * 0.05, 0, 0], [s * 0.16, 0.06, -0.03], [s * 0.2, 0.2, -0.04]], 0.035), wood); });
+      ring(p, horn([[0, 0.05, 0], [0, -0.14, 0.05], [0.04, -0.36, 0.03]], 0.05), [wood, moss], 8, 0.18, 0.02, 0);
+    } },
+    bloom: { cape: 0, scarf: 0, build(h, c, p, arm) { // flor viva: corola alrededor de la cara, alas de mariposa y falda de pétalos
+      const k = two(0xf08aa0), d = two(0xd9557f), y = two(0xffd35c), g = two(0x7fb04a);
+      put(add(h, new THREE.SphereGeometry(0.28, 14, 10, 0, TAU, 0, 1.5), g, 0, 0.02, -0.04), -0.35);
+      for (let i = 0; i < 11; i++) { const a = i / 11 * TAU, q = G(h, 0, 0.02, 0.02); q.rotation.z = a; put(add(q, leaf(0.36, 0.13, -0.15), i % 2 ? d : k, 0, 0.22, i % 2 * -0.03), -0.18); }
+      both((s) => { put(add(c, leaf(0.92, 0.32, 0.05), k, s * 0.05, 0.3, -0.22), -0.25, 0, s * -0.95); put(add(c, leaf(0.6, 0.24, 0.05), y, s * 0.05, 0.26, -0.24), -0.3, 0, s * -2.15); put(add(c, leaf(0.55, 0.16, 0.05), y, s * 0.13, 0.36, -0.2), -0.25, 0, s * -0.95); });
+      ring(p, leaf(0.42, 0.17, -0.2), [k, d], 8, 0.15, 0.1, 2.45);
+      ring(c, leaf(0.18, 0.08, -0.2), [g], 8, 0.14, 0.48, 1.9);
+    } },
+  };
+  let suit = SUITS.teal;
+  function wearSuit(id) {
+    for (const k in SUITS) SUITS[k].parts?.forEach((g) => { g.visible = false; });
+    suit = SUITS[id] || SUITS.teal;
+    if (suit.build && !suit.parts) { // se construye la primera vez que se pone
+      const parts = suit.parts = [hd, chest, hips].map((p) => G(p)), arm = A.map((a) => { const up = G(a.up), fore = G(a.fore); parts.push(up, fore); return { up, fore }; });
+      suit.build(parts[0], parts[1], parts[2], arm);
+    }
+    suit.parts?.forEach((g) => { g.visible = true; });
+    hoodMesh.visible = !!suit.hood; fringe.visible = !!suit.hood || id === 'sprout';
+  }
   // Aspecto: [tela, tela oscura, bufanda, herrajes]
-  function skin4([a, b, s, m]) {
+  function skin4([a, b, s, m], id) {
+    wearSuit(id);
     teal.color.set(a); tealD.color.set(b); capeMat.color.set(a).multiplyScalar(0.86); coral.color.set(s); brass.color.set(m);
     const at = hoodMesh.geometry.attributes.color, k = new THREE.Color();
     for (let i = 0; i < at.count; i++) { const v = (i % 11) / 10; k.set(v < 0.09 ? m : v > 0.72 ? b : a); at.setXYZ(i, k.r, k.g, k.b); }
@@ -220,7 +300,7 @@ globalThis.createHero = function createHero(THREE, art, scene, { still = false }
     for (const c of [cape, ...tails]) {
       if (!c.init) { c.pos.forEach((p, i) => { c.anchor[i % c.cols].getWorldPosition(p).sub(origin); p.y -= Math.floor(i / c.cols) * c.seg; p.addScaledVector(back, 0.1); c.old[i].copy(p); }); c.init = true; }
       if (dt > 0) simCloth(c, dt, 3 + s.speed * 0.45);
-      drawCloth(c); c.mesh.visible = group.visible;
+      drawCloth(c); c.mesh.visible = group.visible && !!(c === cape ? suit.cape : suit.scarf);
     }
   }
   function kick(type, k = 1) {

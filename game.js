@@ -87,7 +87,8 @@ globalThis.startGame = async function startGame(THREE, addons) {
   let store = null; try { store = localStorage; } catch (_) { /* marco sin permiso para guardar */ }
   const progress = createProgress(PH.TUNE, fight.RULES, store || { getItem: () => null, setItem() {} });
   let trail = 0xffe2cd, trailT = 0;
-  const wear = (k) => { view.hero.skin(k.c); view.rope.color(k.c[4]); trail = k.c[5]; };
+  fight.skipBasics = progress.S.runs > 0; if (fight.skipBasics) fight.hint = 6;
+  const wear = (k) => { view.hero.skin(k.c, k.id); view.rope.color(k.c[4]); trail = k.c[5]; };
   wear(progress.skin());
 
   // ---------- Entrada ----------
@@ -171,6 +172,10 @@ globalThis.startGame = async function startGame(THREE, addons) {
       inp.hook = k('KeyE', 'KeyF') || !!inp.hookM;
       keyLook((k('ArrowLeft') ? 1 : 0) - (k('ArrowRight') ? 1 : 0), (k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0), dt);
     }
+    else { // táctil: si no tocas la cámara, también acompaña sola
+      if (inp.yaw !== state.yaw1) { state.lookT = 0; state.holdT = 1.6; }
+      state.kb = true; keyLook(0, 0, dt); state.yaw1 = inp.yaw;
+    }
     state.bot?.(inp, GAME);
     const cy = Math.cos(inp.yaw), sy = Math.sin(inp.yaw), cp = Math.cos(inp.pitch);
     look[0] = -sy * cp; look[1] = Math.sin(inp.pitch); look[2] = -cy * cp;
@@ -200,15 +205,15 @@ globalThis.startGame = async function startGame(THREE, addons) {
     if (h > 3) inp.yaw += Math.atan2(Math.sin(dy), Math.cos(dy)) * s;
     inp.pitch += (clamp(Math.atan2(to[1], h), -0.6, 0.8) - inp.pitch) * s * 0.8;
   }
-  // Sin ratón, el salto desde la cuerda se curva hacia el nudo si vas más o menos hacia él
+  // El salto desde la cuerda se curva hacia el nudo si ya vas más o menos hacia él (con ratón, algo menos)
   let home = null;
   function homing(h) {
     if (P.events.some((e) => e.type === 'launch' || e.type === 'release')) {
       home = null;
       let bd = 65;
-      if (state.kb && (fight.phase === 1 || fight.phase === 4)) for (const n of fight.active()) {
+      if ((fight.phase === 1 || fight.phase === 4)) for (const n of fight.active()) {
         const d = PH.sub(fight.nodePos(n), P.p), l = PH.len(d);
-        if (l < bd && PH.dot(PH.norm(P.v), PH.norm(d)) > 0.1) { bd = l; home = { n, t: 1.6 }; }
+        if (l < bd && PH.dot(PH.norm(P.v), PH.norm(d)) > (state.kb ? 0.1 : 0.6)) { bd = l; home = { n, t: 1.6 }; }
       }
     }
     if (!home) return;
@@ -218,15 +223,15 @@ globalThis.startGame = async function startGame(THREE, addons) {
   }
   function pickTarget() {
     const c = camera.position;
-    state.target = state.kb && knotInSight() || PH.findHook(solids, [c.x, c.y, c.z], look, P.p, T.range, state.kb);
+    state.target = knotInSight() || PH.findHook(solids, [c.x, c.y, c.z], look, P.p, T.range, state.kb);
   }
-  // Sin ratón, en el lomo y la cabeza el gancho va directo al nudo que tengas a la vista
+  // En el lomo y la cabeza el gancho va directo al nudo que tengas a la vista
   function knotInSight() {
     if (fight.phase !== 2 && fight.phase !== 3) return null;
     let best = null, bd = T.range;
     for (const n of fight.active()) {
       const d = PH.sub(fight.nodePos(n), P.p), l = PH.len(d);
-      if (l < 9 || l > bd || PH.dot(PH.norm([d[0], 0, d[2]]), PH.norm([look[0], 0, look[2]])) < 0.2) continue;
+      if (l < 9 || l > bd || PH.dot(PH.norm([d[0], 0, d[2]]), PH.norm([look[0], 0, look[2]])) < (state.kb ? 0.2 : 0.86)) continue;
       const hit = PH.raycast(solids, P.p, PH.norm(d), l + 4);
       if (hit && hit.piece.hook && PH.len(PH.sub(hit.p, fight.nodePos(n))) < n.r + 2.5) { bd = l; best = { piece: hit.piece, la: PH.toLocal(hit.piece, hit.p), p: hit.p, t: hit.t, knot: true }; }
     }
@@ -234,16 +239,18 @@ globalThis.startGame = async function startGame(THREE, addons) {
   }
   let hookWas = false;
   function simulate(dt) {
-    readInput(dt);
+    readInput(dt); fight.see(inp.yaw);
+    if (fight.now && state.slowT <= 0) { state.slow = 0.35; state.slowT = 0.1; } // la primera vez el tiempo se frena justo cuando hay que soltar
     state.targetT -= dt;
     if ((inp.hook && !hookWas) || (state.targetT <= 0 && !P.rope)) { pickTarget(); state.targetT = 0.07; }
     hookWas = inp.hook;
     const n = Math.max(1, Math.ceil(dt * 90)), h = dt / n;
     for (let i = 0; i < n; i++) {
       titan.update(h);
+      const c = fight.control(inp.hook, inp.grip);
       const pr = Math.hypot(P.p[0], P.p[2]), ow = pr > 427 && P.on ? (wish[0] * P.p[0] + wish[2] * P.p[2]) / pr : 0;
       if (ow > 0) { wish[0] -= P.p[0] / pr * ow; wish[2] -= P.p[2] / pr * ow; }
-      PH.step(P, { wish, look, hook: inp.hook, target: state.target, grip: inp.grip, jump: inp.jump }, h, solids, WORLD.height);
+      PH.step(P, { wish, look, hook: c.hook, target: state.target, grip: c.grip, jump: inp.jump }, h, solids, WORLD.height);
       inp.jump = false;
       homing(h);
       // Borde del valle: las montañas no se pueden cruzar
@@ -285,6 +292,7 @@ globalThis.startGame = async function startGame(THREE, addons) {
       titanView.event(e); audio.event(e); menu.event(e);
       if (e.slow) { state.slow = e.slow; state.slowT = e.slowT || 0.35; }
       if (e.shake) state.shake = Math.max(state.shake, e.shake);
+      if (e.type === 'learned') audio.play('perfect');
       if (e.type === 'down') cut(titan.byName[fight.phase === 1 ? 'body' : 'head'].pos);
       if (e.type === 'end') { state.mode = 'end'; document.exitPointerLock?.(); }
     }
