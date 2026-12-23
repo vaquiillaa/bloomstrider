@@ -31,11 +31,16 @@
 <div id="msg" role="status"></div>
 <div id="fade" aria-hidden="true"></div>
 <div id="live" class="sr" aria-live="polite"></div>
+<script>
+  // Qué titán toca: ?titan=whale|colossus manda; si no, el último elegido
+  (() => { let l = new URLSearchParams(location.search).get('titan'); try { l ??= localStorage.getItem('titanwake_level'); } catch (_) { /* sin permiso */ } globalThis.LEVEL = l === 'whale' ? 'whale' : 'colossus'; })();
+</script>
 <script src="lang.js"></script>
-<script>document.getElementById('msg').textContent = L('El titán está despertando…');</script>
+<script>document.getElementById('msg').textContent = L(LEVEL === 'whale' ? 'La ballena está despertando…' : 'El titán está despertando…');</script>
 <script src="physics.js"></script>
 <script src="world.js"></script>
 <script src="titan.js"></script>
+<script src="whale.js"></script>
 <script src="fight.js"></script>
 <script src="progress.js"></script>
 <script src="art.js"></script>

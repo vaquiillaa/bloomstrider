@@ -8,19 +8,25 @@
     stompEvery: 11, stompHold: 1.5, ringSpeed: 34, ringMax: 46,
     waveEvery: 5.5, waveSpeed: 21, waveH: 2.7,
     shakeEvery: 14, shakeWarn: 1.6, shakeFor: 2.4,
+    gustEvery: 12, gustWarn: 1.5, gustR: 80,
     pulseEvery: 7.5, pulseWarn: 1.4, pulseR: 24,
     ripTime: 2, healTime: 9, rideTime: 26, regen: 9,
   };
-  const GOALS = ['', 'Rompe los nudos de sus patas', 'Sube al lomo y limpia su espalda', 'Corre hasta su cabeza', 'Cae y golpea su corazón', '', 'Te lleva con él'];
+  const LAND_GOALS = ['', 'Rompe los nudos de sus patas', 'Sube al lomo y limpia su espalda', 'Corre hasta su cabeza', 'Cae y golpea su corazón', '', 'Te lleva con él'];
+
+  // La ballena: mismo ritmo de cuatro fases, pero en el aire y con otras armas (coletazo de viento, tonel y boca que aspira)
+  const SKY_GOALS = ['', 'Rompe los nudos de sus aletas', 'Sube al lomo y limpia su espalda', 'Corre hasta su cabeza', 'Entra en su boca y golpea su corazón', '', 'Te lleva con él'];
 
   function createFight({ P, titan, height }) {
+    const fly = !!titan.fly, GOALS = fly ? SKY_GOALS : LAND_GOALS;
     const F = { phase: 1, hp: 3, t: 0, time: 0, events: [], nodes: titan.nodes, broken: new Set(), heartHits: 0, waves: [], rings: [], pulse: null,
       warn: 0, shaking: 0, heal: 0, carry: false, goal: GOALS[1], hint: 0, RULES, falls: 0, hits: 0 };
-    const body = titan.byName.body, head = titan.byName.head;
-    const onTop = (pc) => pc && /^(body|neck|head|jaw|tail)/.test(pc.name);
+    const body = titan.byName.body, head = titan.byName.head, jaw = titan.byName.jaw;
+    const onTop = (pc) => pc && /^(body|neck|head|jaw|tail|fin|tip)/.test(pc.name);
     const isGround = () => P.on && P.on.isGround;
     const emit = (type, o = {}) => F.events.push({ type, ...o });
-    let stompT, waveT, shakeT, pulseT, hurtT, regenT, weakT, looseT, liftT, liftLeg, hintT, kneelT, throwT;
+    const heart = F.nodes.find((n) => n.phase === 4);
+    let shut, gustT, gust, stompT, waveT, shakeT, pulseT, hurtT, regenT, weakT, looseT, liftT, liftLeg, hintT, kneelT, throwT;
 
     F.nodePos = (n) => PH.toWorld(n.piece, n.lp);
     F.active = () => F.phase > 4 ? [] : F.phase === 1 || F.phase === 4
@@ -28,10 +34,11 @@
       : F.nodes.filter((n) => n.phase === F.phase && !F.broken.has(n.id)).slice(0, 1); // lomo y cabeza, de uno en uno
 
     F.reset = () => {
-      Object.assign(F, { phase: 1, hp: 3, t: 0, time: 0, heartHits: 0, pulse: null, warn: 0, shaking: 0, heal: 0, carry: false, goal: GOALS[1], hint: F.skipBasics ? 6 : 0, falls: 0, hits: 0 });
+      Object.assign(F, { phase: 1, hp: 3, t: 0, time: 0, heartHits: 0, pulse: null, warn: 0, shaking: 0, heal: 0, carry: false, goal: GOALS[1], hint: F.skipBasics ? 6 : 0, falls: 0, hits: 0, clouds: 0, gust: 0 });
       for (const n of F.nodes) n.rip = 0;
       F.ripping = null; F.done = false;
       F.broken.clear(); F.waves.length = F.rings.length = F.events.length = 0;
+      gustT = 10; gust = shut = 0; if (fly) titan.ctrl.flap = titan.ctrl.mouth = 0;
       stompT = 9; waveT = 3; shakeT = 9; pulseT = 5; hurtT = regenT = weakT = looseT = liftT = hintT = kneelT = throwT = 0; liftLeg = null;
       Object.assign(titan.ctrl, { shake: 0, headShake: 0, kneel: 0, lift: null, roar: 0, speedMul: 1, look: null });
       place(globalThis.WORLD.spawn);
@@ -51,11 +58,52 @@
         emit('down', {});
         const spot = F.phase === 2 ? titan.restToWorld('body', [0, 86, -34]) : F.phase === 3 ? titan.restToWorld('body', [0, 92, 22]) : null;
         if (spot) place(spot);
+        else if (fly) place(nearIsle());
         else { // en el suelo, delante y al lado del titán
           const s = titan.restToWorld('body', [46, 0, 34]);
           place([s[0], height(s[0], s[2]) + 2, s[2]]);
         }
         shakeT = Math.max(shakeT, 7); stompT = Math.max(stompT, 6); pulseT = Math.max(pulseT, 5); waveT = Math.max(waveT, 4);
+      }
+    }
+
+    const nearIsle = () => globalThis.WORLD.rocks.reduce((a, r) => (len(sub(r.top, body.pos)) < len(sub(a.top, body.pos)) && r.top[1] < body.pos[1] + 40 ? r : a)).top;
+    // Mar de nubes: caer no mata, un soplo te devuelve arriba y hacia la ballena
+    function clouds() {
+      if (P.p[1] > globalThis.WORLD.CLOUD || P.v[1] > 20) return;
+      const d = sub(body.pos, P.p), l = Math.hypot(d[0], d[2]) || 1, k = l > 45 ? 20 : 6;
+      PH.fling(P, [d[0] / l * k, 60, d[2] / l * k]); P.hookWas = true; F.clouds++;
+      emit('cloud', { p: [...P.p] });
+    }
+    // Coletazo: levanta las aletas, avisa y suelta un vendaval. Colgado de la cuerda o agarrado no te mueve
+    function gusts(dt) {
+      if (gust > 0) {
+        gust -= dt; titan.ctrl.flap = gust > 0.25 ? 1 : -1;
+        if (gust <= 0) {
+          const d = sub(P.p, body.pos), l = len(d);
+          F.rings.push({ p: [...body.pos], r: 12, hit: true, air: true }); emit('gust', { p: [...body.pos], shake: 1.1 });
+          if (l < R.gustR && !P.rope && !P.gripping) hurt([d[0] / l * 26, 16, d[2] / l * 26], 'gust');
+        }
+      } else {
+        titan.ctrl.flap = 0;
+        if (F.phase === 1 && F.hint >= STEPS.length - 1 && (gustT -= dt) <= 0 && len(sub(P.p, body.pos)) < R.gustR + 10) { gust = R.gustWarn; gustT = R.gustEvery; titan.ctrl.roar = 1; emit('gustwarn', { shake: 0.4 }); }
+      }
+      F.gust = gust;
+    }
+
+    // La boca aspira a quien esté en el aire por delante; tras cada golpe la cierra un momento y hay que volver a colocarse
+    function mouth(dt) {
+      shut -= dt; titan.ctrl.mouth = F.phase === 4 && shut <= 0 ? 1 : 0;
+      if (F.phase === 4 && shut <= -1.2 && (P.on === jaw || P.on === head) && !P.gripping) { // dentro de la boca abierta no se puede estar de pie: te traga hacia el corazón
+        const l = PH.toLocal(head, P.p);
+        if (l[2] < 44 && l[1] < 0 && Math.abs(l[0]) < 15) PH.fling(P, scale(norm(sub(F.nodePos(heart), P.p)), 26));
+      }
+      if (F.phase !== 4 || shut > 0 || P.on || P.rope || F.pulse && F.pulse.r) { F.sucked = false; return; }
+      const l = PH.toLocal(head, P.p), d = sub(F.nodePos(heart), P.p), far = len(d);
+      F.sucked = l[2] > 26 && far < 90 && Math.abs(l[0]) < 55;
+      if (F.sucked) { // hacia un punto delante de la boca y, ya alineado, hacia dentro
+        const to = l[1] < -2 && Math.abs(l[0]) < 15 ? d : sub(PH.toWorld(head, [0, -18, 62]), P.p), v = PH.pointVel(head, P.p), k = 1 - Math.exp(-(l[2] > 66 ? 3 : 8) * dt);
+        P.v = add(P.v, scale(sub(add(v, scale(norm(to), 30)), P.v), k)); P.v[1] += PH.TUNE.g * dt; // aguanta la gravedad
       }
     }
 
@@ -72,7 +120,7 @@
     function breakNode(n, i) {
       const c = F.nodePos(n);
       if (n.phase === 4 && F.heartHits < 2) {
-        F.heartHits++; hurtT = 0.8; pulseT = 5; F.pulse = null;
+        F.heartHits++; hurtT = 0.8; if (fly) shut = 5; pulseT = 5; F.pulse = null;
         const out = norm(sub(P.p, c));
         PH.fling(P, [out[0] * 27, Math.min(out[1] * 27, 2) + 4, out[2] * 27]);
         P.hookWas = true;
@@ -90,7 +138,7 @@
         return;
       }
       if (P.on) PH.fling(P, [P.v[0] * 0.6, 15, P.v[2] * 0.6]); else P.v = add(scale(P.v, 1.08), [0, 8, 0]);
-      if (n.phase === 1) { liftLeg = n.piece.name.slice(0, 2); liftT = 1.7; stompT = R.stompEvery; }
+      if (n.phase === 1 && !fly) { liftLeg = n.piece.name.slice(0, 2); liftT = 1.7; stompT = R.stompEvery; }
       if (n.id === 'head_1' || n.id === 'head_3') throwT = 0.7;
       if (n.phase === 2) shakeT = Math.min(shakeT, 2.5);
       if (!F.nodes.some((m) => m.phase === n.phase && !F.broken.has(m.id))) nextPhase();
@@ -103,6 +151,7 @@
       titan.ctrl.roar = Math.max(0, titan.ctrl.roar - dt * 0.6);
       if ((regenT += dt) > R.regen && F.hp < 3) { F.hp++; regenT = 0; emit('regen'); }
       hints(dt);
+      if (fly) { clouds(); gusts(dt); mouth(dt); }
       if (F.phase >= 5) return finale(dt);
 
       // Te mira cuando puede verte; cabeza y corazón le hacen buscar arriba o abajo
@@ -121,7 +170,7 @@
         }
         const rel = P.on ? len(P.v) : len(sub(P.v, PH.pointVel(n.piece, P.p)));
         const need = n.phase === 1 ? R.legSpeed : R.heartSpeed;
-        if (n.phase === 4 && hurtT > 0) continue;
+        if (n.phase === 4 && (hurtT > 0 || shut > 0)) continue;
         if (rel >= need) { breakNode(n, F.nodes.indexOf(n)); break; }
         if (weakT <= 0) { weakT = 1.5; emit('weak', { p: c }); }
         if (!P.on) { const o = norm(sub(P.p, c)); P.v = add(P.v, scale(o, 9)); }
@@ -131,7 +180,7 @@
       if (F.phase >= 5) return;
 
       // --- Patas: levanta la más cercana y pisa ---
-      if (F.phase === 1 || F.phase === 4) {
+      if (!fly && (F.phase === 1 || F.phase === 4)) {
         if (F.hint >= STEPS.length - 1 && (stompT -= dt) <= 0 && !liftLeg && F.phase === 1) {
           let best = null, bd = 62;
           for (const L of ['FL', 'FR', 'BL', 'BR']) { const d = len(sub(titan.byName['lo' + L].pos, P.p)); if (d < bd) { bd = d; best = L; } }
@@ -191,7 +240,7 @@
       // --- Corazón: pulsos que empujan ---
       if (F.phase === 4) {
         const c = F.nodePos(F.nodes.find((n) => n.phase === 4));
-        if (!F.pulse && (pulseT -= dt) <= 0 && len(sub(P.p, c)) < 70) { F.pulse = { t: 0, r: 0 }; pulseT = R.pulseEvery; emit('pulsewarn'); }
+        if (!F.pulse && shut <= 0 && (pulseT -= dt) <= 0 && len(sub(P.p, c)) < (fly ? 80 : 70)) { F.pulse = { t: 0, r: 0 }; pulseT = R.pulseEvery; emit('pulsewarn'); }
         if (F.pulse) {
           const u = F.pulse; u.t += dt;
           if (u.t > R.pulseWarn) {

@@ -849,5 +849,6 @@
   }
 
   globalThis.createTitan = createTitan;
+  createTitan.util = { projectSurface, damp2, damp2Lim };
   if (typeof module !== 'undefined') module.exports = { createTitan };
 })();

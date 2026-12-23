@@ -102,6 +102,7 @@
     const neckPiece = titan.byName.neck;
     const headPiece = titan.byName.head;
     const jawPiece = titan.byName.jaw;
+    const whale = titan.kind === 'whale';
     const bodyIdx = pieceIndex.get(bodyPiece);
     const headIdx = pieceIndex.get(headPiece);
 
@@ -243,7 +244,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
 
     function hornEval(px, py, pz) {
       const ax = Math.abs(px);
-      if (ax < 6.5 || py < 5.0 || pz < 1.5) return null;
+      if (whale || ax < 6.5 || py < 5.0 || pz < 1.5) return null;
       let bestD = 99;
       let bestU = 0;
       for (let i = 0; i < HORN_SEGS.length; i++) {
@@ -271,8 +272,23 @@ ${tipGlow ? 'varying float vTipY;' : ''}
     function cellForPiece(name) {
       let c = 1.36;
       if (name === 'body') c = 1.72;
-      else if (name === 'head' || name === 'jaw') c = 0.96;
+      else if (name === 'head' || name === 'jaw') c = whale ? 1.3 : 0.96;
       return small ? c * 1.35 : c;
+    }
+
+    // Ballena: lomo azul noche con pecas, vientre crema con surcos, bordes de aleta coral y paladar rosado
+    const W_COL = [0x24476a, 0x3f7f96, 0x7fc0b4, 0xf3dfbe, 0xb98a78, 0xe8836a, 0xc25a78].map(hexLin);
+    const wc = [0, 0, 0], toward = (c, k) => { for (let i = 0; i < 3; i++) wc[i] = mix(wc[i], c[i], k); };
+    function whaleColor(name, p, n, rx, ry, rz, macro, mid, fine) {
+      for (let i = 0; i < 3; i++) wc[i] = mix(W_COL[0][i], W_COL[1][i], clamp(macro * 0.7 + mid * 0.6 - 0.15, 0, 1));
+      const fin = /^(fin|tip|tail3)/.test(name);
+      toward(W_COL[2], smoothstep(0.66, 0.74, P.noise3(rx * 0.21, ry * 0.21 + 4, rz * 0.21)) * 0.8); // pecas claras
+      const belly = fin ? smoothstep(-0.1, -0.7, n[1]) * 0.75 : smoothstep(56 + (mid - 0.5) * 10, 47, ry) * smoothstep(-70, -40, rz);
+      toward(W_COL[3], belly);
+      if (!fin && belly > 0.3 && rz > -30) toward(W_COL[4], smoothstep(0.55, 0.95, Math.cos(rx * 1.5)) * 0.75 * belly); // surcos de la garganta
+      if (name.startsWith('tip')) toward(W_COL[5], smoothstep(56, 66, Math.abs(rx) + fine * 4) * 0.8);
+      if (name === 'tail3') toward(W_COL[5], smoothstep(18, 28, Math.abs(rx) + fine * 4) * 0.8);
+      if ((name === 'head' && n[1] < -0.2 && Math.abs(p[0]) < 14 || name === 'jaw' && n[1] > 0.1 && Math.abs(p[0]) < 14.5) && p[2] < 44) toward(W_COL[6], 0.9); // por dentro de la boca
     }
 
     const colorOut = [0, 0, 0];
@@ -312,8 +328,9 @@ ${tipGlow ? 'varying float vTipY;' : ''}
           cb = mix(C_TERRA[2], C_OCHRE[2], u);
         }
 
+        if (whale) { whaleColor(pname, p, n, rx, ry, rz, nMacro, nMid, nFine); cr = wc[0]; cg = wc[1]; cb = wc[2]; }
         // Dorsal stone plates on body
-        if (isBody && py > 15) {
+        if (!whale && isBody && py > 15) {
           let plateW = 0;
           for (let k = 0; k < DORSAL_PLATES.length; k++) {
             const dp = DORSAL_PLATES[k];
@@ -334,7 +351,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
         }
 
         // Cream belly facing down
-        if (!isFoot) {
+        if (!isFoot && !whale) {
           const bellyW = smoothstep(-0.14, -0.58, n[1] + (nMid - 0.5) * 0.18) * (isLeg ? 0.45 : 0.92);
           if (bellyW > 0.001) {
             cr = mix(cr, C_BELLY[0], bellyW);
@@ -375,7 +392,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
         let mossSuppress = 0;
 
         // Head & Jaw: cream-ochre muzzle, dark eye rings, banded ivory horns
-        if (isHead || isJaw) {
+        if (!whale && (isHead || isJaw)) {
           const muzZ = isHead ? smoothstep(13.0, 21.5, pz) : smoothstep(6.0, 15.0, pz);
           const muzY = isHead ? 1 - smoothstep(1.5, 6.2, py) : 1.0;
           const muzW = muzZ * muzY * 0.82;
@@ -416,7 +433,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
         }
 
         // Upward-facing moss (n.y > 0.45, soft noisy border)
-        if (!isFoot && !isJaw) {
+        if (!isFoot && !isJaw && !/^(fin|tip|tail3)/.test(pname)) {
           const mossEdge = n[1] + (nMid - 0.5) * 0.22 + (nFine - 0.5) * 0.1;
           const heightMask = smoothstep(14, 28, ry);
           const mossT = smoothstep(0.42, 0.62, mossEdge) * heightMask * (1 - mossSuppress);
@@ -637,6 +654,10 @@ ${tipGlow ? 'varying float vTipY;' : ''}
       { sx: 1, pos: new THREE.Vector3(8.35, 3.0, 15.65), fwd: new THREE.Vector3(0.81, 0.08, 0.58).normalize() },
       { sx: -1, pos: new THREE.Vector3(-8.35, 3.0, 15.65), fwd: new THREE.Vector3(-0.81, 0.08, 0.58).normalize() }
     ];
+    if (whale) for (const e of EYE_SOCKETS) { // a los lados de la cabeza, sobre la comisura
+      const a = [e.sx * 24, 1.5, 24], n = projectLocal(headPiece, a, -0.7);
+      e.pos.set(a[0], a[1], a[2]); e.fwd.set(n[0], n[1] * 0.4, n[2]).normalize();
+    }
     const eyeScleraMat = art.mat(0x160a1c, { grain: 0.2 });
     const eyeScleraIM = new THREE.InstancedMesh(new THREE.SphereGeometry(2.9, 14, 10), eyeScleraMat, 2);
     eyeScleraIM.frustumCulled = false;
@@ -761,7 +782,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
     // 4. FLORA ON THE TITAN (healed: 2, GPU piece-transformed InstancedMeshes)
     // =========================================================================
     // Samplers for upward-facing surfaces (n.y > 0.55)
-    const FLORA_PIECES = ['body', 'neck', 'head', 'tail1', 'tail2', 'tail3', 'upBL', 'upFL', 'upBR', 'upFR'];
+    const FLORA_PIECES = ['body', 'neck', 'head', 'tail1', 'tail2', 'tail3', 'upBL', 'upFL', 'upBR', 'upFR'].filter((n) => pieceIndex.has(n));
     const samplers = {};
     let extraUpArea = 0;
 
@@ -1020,7 +1041,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
       vCursor++;
     }
     // 10 hanging vines draping from left & right horns
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < (whale ? 0 : 10); i++) {
       const side = i < 5 ? 1 : -1;
       const t = 0.18 + ((i % 5) / 4) * 0.68;
       const segIdx = t < 0.34 ? 0 : t < 0.68 ? 1 : 2;
@@ -1566,7 +1587,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
     // =========================================================================
     const heartGroup = new THREE.Group();
     heartGroup.position.set(heartNode.lp[0], heartNode.lp[1], heartNode.lp[2]);
-    bodyMesh.add(heartGroup);
+    pieceMeshByName[heartNode.piece.name].add(heartGroup);
 
     // 7a. Faceted heart-like organ + surface veins (1 merged mesh)
     function makeHeartOrganGeo() {
@@ -1693,7 +1714,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
     function updateCage(dt, bloomVal) {
       cageOpen += (cageTarget - cageOpen) * (1 - Math.exp(-3.2 * dt));
       const vanish = 1 - smoothstep(0.08, 0.45, bloomVal);
-      if (vanish <= 0.002) {
+      if (vanish <= 0.002 || whale) {
         cageIM.visible = false;
         return;
       }
@@ -1784,7 +1805,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
     const CONES_PER_WAVE = 24;
     const waveConeGeo = new THREE.ConeGeometry(0.62, 1.0, 5, 1, false);
     waveConeGeo.translate(0, 0.5, 0);
-    const waveConeMat = art.mat(0x2a1430, { grain: 0.45 });
+    const waveConeMat = art.mat(whale ? 0x8fd8e8 : 0x2a1430, { grain: 0.45 });
     const origWaveCompile = waveConeMat.onBeforeCompile;
     const origWaveKey = waveConeMat.customProgramCacheKey;
     waveConeMat.onBeforeCompile = (s, renderer) => {
@@ -1796,7 +1817,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
         .replace('#include <common>', '#include <common>\nvarying float vTipY;')
         .replace(
           '#include <opaque_fragment>',
-          'float tw = smoothstep(0.42, 0.95, vTipY); outgoingLight += vec3(0.98, 0.18, 0.96) * tw * tw * 1.9;\n#include <opaque_fragment>'
+          `float tw = smoothstep(0.42, 0.95, vTipY); outgoingLight += vec3(${whale ? '0.7, 1.0, 1.0' : '0.98, 0.18, 0.96'}) * tw * tw * 1.9;\n#include <opaque_fragment>`
         );
     };
     waveConeMat.customProgramCacheKey = () => `${origWaveKey.call(waveConeMat)}|wave-cone`;
@@ -1923,7 +1944,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
       if (sl.active) return;
       sl.active = true;
       sl.t = 0;
-      sl.targetR = 175;
+      sl.targetR = whale ? 205 : 175;
       art.heal.spheres.value[N_KNOTS].set(heartRest[0], heartRest[1], heartRest[2], -5);
       art.heal.glow.value[N_KNOTS] = 1;
     }
@@ -1996,7 +2017,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
           const u = clamp(hsl.t / 8.5, 0, 1);
           // Slow start, then accelerating wave
           const ease = u * u * (0.35 + 0.65 * u);
-          const curR = mix(-5, 175, ease);
+          const curR = mix(-5, whale ? 205 : 175, ease);
           spheres[N_KNOTS].w = curR;
           glows[N_KNOTS] = hsl.t < 8.3 ? 1.0 : Math.max(0, 1 - (hsl.t - 8.3) / 1.4);
           bloomVal = smoothstep(0, 1, u);
@@ -2110,7 +2131,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
       if (type === 'heart') {
         const shellIdx = Math.max(0, Math.min(2, (e.n ? e.n - 1 : 0)));
         detachHeartShell(shellIdx);
-        const wp = e.p || P.toWorld(bodyPiece, heartNode.lp);
+        const wp = e.p || P.toWorld(heartNode.piece, heartNode.lp);
         _v0.set(wp[0], wp[1], wp[2]);
         view.fx.burst(_v0, { n: 20, color: 0x361144, size: 1.6, speed: 18, up: 3, life: 1.0, spread: 2.8 });
         view.fx.burst(_v0, { n: 14, color: 0xf052ff, size: 1.0, speed: 14, up: 5, life: 0.85, spread: 2.0 });
@@ -2130,7 +2151,7 @@ ${tipGlow ? 'varying float vTipY;' : ''}
       if (type === 'phase') {
         if (e.phase === 4) {
           cageTarget = 1;
-          const wp = P.toWorld(bodyPiece, heartNode.lp);
+          const wp = P.toWorld(heartNode.piece, heartNode.lp);
           _v0.set(wp[0], wp[1], wp[2]);
           view.fx.burst(_v0, { n: 20, color: 0x451858, size: 1.4, speed: 12, up: -2, life: 1.1, spread: 4.0 });
         }
@@ -2160,6 +2181,12 @@ ${tipGlow ? 'varying float vTipY;' : ''}
           _v0.set(ft.pos[0], ft.pos[1] - 6, ft.pos[2]);
           view.fx.burst(_v0, { n: 12, color: 0xdcb892, size: 1.3, speed: 9, up: 4, life: 0.85, spread: 4.5 });
         }
+        return;
+      }
+
+      if (type === 'gust' || type === 'cloud') { // vendaval del coletazo y soplo de las nubes
+        _v0.set(e.p[0], e.p[1], e.p[2]);
+        view.fx.burst(_v0, { n: 26, color: 0xf4ecff, size: 2.4, speed: type === 'gust' ? 34 : 14, up: type === 'gust' ? 2 : 20, life: 1.1, spread: 9 });
         return;
       }
 

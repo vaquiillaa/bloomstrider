@@ -81,9 +81,10 @@ globalThis.startGame = async function startGame(THREE, addons) {
 
   // ---------- Mundo y jugador ----------
   const PH = PHYS, T = PH.TUNE;
-  const titan = createTitan({ height: WORLD.height, ring: WORLD.RING });
+  const titan = WORLD.sky ? createWhale({ ring: WORLD.RING, alt: WORLD.ALT }) : createTitan({ height: WORLD.height, ring: WORLD.RING });
   const titanView = createTitanView(THREE, art, addons, scene, view, titan, { small });
   const nature = createNature(THREE, art, addons, scene, view, titan, { small });
+  if (WORLD.sky) scene.traverse((m) => { if (m.userData.full) m.visible = false; }); // la hierba del valle queda bajo las nubes
   const solids = [...WORLD.statics, ...titan.pieces];
   const P = PH.makePlayer(WORLD.spawn);
   const fight = createFight({ P, titan, height: WORLD.height });
@@ -109,6 +110,8 @@ globalThis.startGame = async function startGame(THREE, addons) {
     resume() { state.mode = 'play'; lock(); },
     restart() { restart(); state.mode = 'play'; lock(); },
     home() { restart(); state.mode = 'menu'; },
+    // Cambiar de titán recarga la página: cada uno trae su mundo
+    nextTitan() { const l = WORLD.sky ? 'colossus' : 'whale', q = new URLSearchParams(location.search); store?.setItem('titanwake_level', l); q.set('titan', l); location.search = q; },
     mute: () => audio.toggle(),
     pause,
     input: inp, progress, wear,
@@ -200,7 +203,8 @@ globalThis.startGame = async function startGame(THREE, addons) {
     const body = titan.byName.body, lb = PH.toLocal(body, P.p), low = fight.phase === 1 || fight.phase === 4;
     if (Math.abs(lb[0]) > 7 || !state.side) state.side = lb[0] < 0 ? -1 : 1; // no cambia de lado al cruzar el centro
     const side = state.side;
-    if (low && lb[1] > -4 && Math.abs(lb[0]) < 30) to = PH.dirToWorld(body, [side, -0.3, 0]); // patas y corazón: bajar por el costado
+    if (titan.fly && fight.phase === 4 && lb[1] > -4 && P.on) to = PH.dirToWorld(body, [-lb[0] * 0.03, -0.1, 1]); // la boca se ataca desde el morro
+    else if (low && lb[1] > -4 && Math.abs(lb[0]) < 30) to = PH.dirToWorld(body, [side, -0.3, 0]); // patas y corazón: bajar por el costado
     else if (!low && bd > 16 && lb[1] < 8 && Math.abs(lb[2]) < 45) { // lomo y cabeza: subir por el costado, no por la barriga
       to = P.on && !P.on.isGround ? PH.dirToWorld(body, P.belly ? [side, 0.3, 0] : [-side, 1, 0]) : PH.sub(PH.toWorld(body, [side * 19, 12, 0]), P.p);
     }
@@ -292,7 +296,7 @@ globalThis.startGame = async function startGame(THREE, addons) {
     for (const e of [...titan.s.events, ...fight.events]) fight.on?.(e);
     titan.s.events.length = 0;
     for (const e of fight.events) {
-      if (e.type === 'heal') state.prize = progress.rescue({ time: fight.time, falls: fight.falls, hits: fight.hits });
+      if (e.type === 'heal') state.prize = progress.rescue({ time: fight.time, falls: fight.falls, hits: fight.hits, clouds: fight.clouds, whale: !!WORLD.sky });
       titanView.event(e); audio.event(e); menu.event(e);
       if (e.slow) { state.slow = e.slow; state.slowT = e.slowT || 0.35; }
       if (e.shake) state.shake = Math.max(state.shake, e.shake);
@@ -428,7 +432,7 @@ globalThis.startGame = async function startGame(THREE, addons) {
     sky.position.copy(camera.position);
     const f = state.mode === 'play' || paused ? pv : birdC;
     const tx = 230 / 2048;
-    sun.target.position.set(Math.round(f.x / tx) * tx, Math.round((f.y * 0.6) / tx) * tx, Math.round(f.z / tx) * tx);
+    sun.target.position.set(Math.round(f.x / tx) * tx, Math.round((f.y * (WORLD.sky ? 1 : 0.6)) / tx) * tx, Math.round(f.z / tx) * tx);
     sun.position.copy(sun.target.position).add(tmp.set(128, 168, -108));
     audio.update(dt, { speed: Math.hypot(P.v[0], P.v[1], P.v[2]), air: !P.on, mode: state.mode, storm: st, phase: fight.phase, health: fight.hp, bloom: titanView.bloom });
     menu.update(dt, { mode: state.mode, fight, P, camera, target: state.target, fps: quality.fps });

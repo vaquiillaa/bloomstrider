@@ -47,9 +47,9 @@
     launch: [L('Balancéate y suelta al subir'), L('Suelta E o clic'), L('Suelta Gancho')],
     chain: [L('Otra vez: cuélgate y suelta al subir'), L('Mantén y suelta'), L('Mantén y suelta')],
     knot: [L('Lánzate contra un nudo morado'), L('Cuélgate cerca y suelta hacia él'), L('Cuélgate cerca y suelta hacia él')],
-    climb: [L('Engánchate a su costado: la cuerda te sube'), L('Mantén E o clic'), L('Mantén Gancho')],
+    climb: [L(globalThis.WORLD.sky ? 'Engánchate a ella: la cuerda te sube' : 'Engánchate a su costado: la cuerda te sube'), L('Mantén E o clic'), L('Mantén Gancho')],
     rip: [L('Arranca el nudo'), L('Mantén E o clic'), L('Mantén Gancho')],
-    dive: [L('Baja por su costado y lánzate al corazón'), L('Cuélgate cerca y suelta hacia él'), L('Cuélgate cerca y suelta hacia él')],
+    dive: globalThis.WORLD.sky ? [L('Colócate en el aire, delante'), L('Entra en su boca'), L('Entra en su boca')] : [L('Baja por su costado y lánzate al corazón'), L('Cuélgate cerca y suelta hacia él'), L('Cuélgate cerca y suelta hacia él')],
   };
   const HOLD = [L('Mantén E o clic'), L('Mantén Gancho')], LET = [L('Suelta E o clic'), L('Suelta Gancho')];
 
@@ -961,7 +961,7 @@
         drawChiselText(ctx, ectx, sText, (sL + sR) * 0.5, ch * 0.58, sSz);
 
         const [s2L, s2R] = span(0.73, 0.06, 0.11);
-        const subFit = fitWrappedText(ctx, (cfg.prize || L('Otro gigante espera tras las montañas.')), s2R - s2L, ch * 0.13, clamp(sSz * 0.86, 11 * dpr, 18 * dpr), 11 * dpr, 1.18);
+        const subFit = fitWrappedText(ctx, (cfg.prize || L(globalThis.WORLD.sky ? 'El coloso camina en el valle.' : 'Una ballena vuela sobre las nubes.')), s2R - s2L, ch * 0.13, clamp(sSz * 0.86, 11 * dpr, 18 * dpr), 11 * dpr, 1.18);
         subFit.lines.forEach((ln, i) => drawChiselText(ctx, ectx, ln, (s2L + s2R) * 0.5, ch * 0.73 + (i - (subFit.lines.length - 1) * 0.5) * subFit.sz * 1.18, subFit.sz));
 
         const [botL, botR] = span(0.88, 0.04, 0.11);
@@ -1441,21 +1441,23 @@
         return s;
       };
 
-      // --- PORTADA ('menu') ---
+      // --- PORTADA ('menu') --- (Controles y Sonido comparten la última fila)
+      const coverLabels = [[L('Empezar'), () => opts.play?.()], [L('Titán') + ': ' + L(globalThis.WORLD.sky ? 'Ballena' : 'Coloso'), () => opts.nextTitan?.()], [L('Altar'), openShrine], [L('Controles'), () => openControls()], [sndLabel(), toggleSound]];
+      const half = (i, w, x) => (i < 3 ? { w, x } : { w: w * 0.56, x: x + (i === 3 ? -1 : 1) * w * 0.27 });
       if (portrait) {
         const mw = Math.round(W * 0.74), mh = Math.round(H * 0.32);
         const mTop = Math.max(safe.top + 8, H * 0.06);
         addStone(screens.menu, gMenu, { kind: 'monolith', isMenhir: true, w: mw, h: mh, depth: 26, x: 0, y: pxY(mTop + mh * 0.5), z: 0, rot: -0.052, seed: 2, delay: 0 });
         const bh = clamp(H * 0.068, 52, 62), bw = clamp(W * 0.62, 200, 260);
         const baseBottom = H - Math.max(safe.bottom + 18, H * 0.055);
-        const labels = [[L('Empezar'), () => opts.play?.()], [L('Altar'), openShrine], [L('Controles'), () => openControls()], [sndLabel(), toggleSound]];
+        const labels = coverLabels;
         labels.forEach(([label, fn], i) => {
-          const sy = baseBottom - (3 - i) * (bh + 1) - bh * 0.5;
+          const sy = baseBottom - (3 - Math.min(i, 3)) * (bh + 1) - bh * 0.5;
           const b = addBtn('menu', gMenu, {
-            kind: 'button', label, action: fn, w: bw - i * 8 + (i === 1 ? 10 : 0), h: bh, depth: 20,
-            x: (i - 1) * 10, y: pxY(sy), z: (4 - i) * 7, rot: (i % 2 ? 1 : -1) * 0.026, seed: 10 + i * 3, delay: 0.07 * (i + 1),
+            kind: 'button', label, action: fn, ...half(i, bw + (i === 1 ? 10 : 0), (Math.min(i, 3) - 1) * 6), h: bh, depth: 20,
+            y: pxY(sy), z: (4 - i) * 7, rot: (i % 2 ? 1 : -1) * 0.026, seed: 10 + i * 3, delay: 0.07 * (i + 1),
           });
-          if (i === 3) soundBtns.push(b);
+          if (i === 4) soundBtns.push(b);
         });
       } else if (shortLand) {
         const mw = clamp(W * 0.25, 185, 240), mh = clamp(H * 0.76, 220, 310);
@@ -1465,15 +1467,15 @@
         const monoRight = mx + mw * 0.5;
         const stepY = bh + 2;
         const topY = Math.max(-H * 0.5 + safe.bottom + 14 + 3 * stepY + bh * 0.5, my + mh * 0.05);
-        const labels = [[L('Empezar'), () => opts.play?.()], [L('Altar'), openShrine], [L('Controles'), () => openControls()], [sndLabel(), toggleSound]];
+        const labels = coverLabels;
         labels.forEach(([label, fn], i) => {
           const wi = bw + (i === 0 ? 10 : i === 2 ? -6 : 0);
           const bx = monoRight + wi * 0.5 - 5 + (i === 1 ? 6 : i === 2 ? 2 : 0);
           const b = addBtn('menu', gMenu, {
-            kind: 'button', label, action: fn, w: wi, h: bh, depth: 18,
-            x: bx, y: topY - i * stepY, z: (4 - i) * 7, rot: (i % 2 ? 1 : -1) * 0.024, seed: 10 + i * 3, delay: 0.07 * (i + 1),
+            kind: 'button', label, action: fn, ...half(i, wi, bx), h: bh, depth: 18,
+            y: topY - Math.min(i, 3) * stepY, z: (4 - i) * 7, rot: (i % 2 ? 1 : -1) * 0.024, seed: 10 + i * 3, delay: 0.07 * (i + 1),
           });
-          if (i === 3) soundBtns.push(b);
+          if (i === 4) soundBtns.push(b);
         });
       } else {
         const mw = clamp(W * 0.235, 240, 330), mh = Math.round(H * 0.62);
@@ -1483,16 +1485,16 @@
         const monoRight = mx + mw * 0.5;
         const stepY = bh + 2;
         const topY = my + mh * 0.06;
-        const labels = [[L('Empezar'), () => opts.play?.()], [L('Altar'), openShrine], [L('Controles'), () => openControls()], [sndLabel(), toggleSound]];
+        const labels = coverLabels;
         labels.forEach(([label, fn], i) => {
           const wi = bw + (i === 0 ? 12 : i === 2 ? -6 : 0);
           const bx = monoRight + wi * 0.5 - 6 + (i === 1 ? 6 : i === 2 ? 2 : 0);
           const b = addBtn('menu', gMenu, {
-            kind: 'button', label, action: fn, w: wi, h: bh, depth: 21,
-            x: bx, y: topY - i * stepY, z: (4 - i) * 7,
+            kind: 'button', label, action: fn, ...half(i, wi, bx), h: bh, depth: 21,
+            y: topY - Math.min(i, 3) * stepY, z: (4 - i) * 7,
             rot: (i % 2 ? 1 : -1) * 0.025, seed: 10 + i * 3, delay: 0.07 * (i + 1),
           });
-          if (i === 3) soundBtns.push(b);
+          if (i === 4) soundBtns.push(b);
         });
       }
 
@@ -1513,7 +1515,7 @@
         const y0 = portrait ? -H * 0.5 + safe.bottom + 22 + h * 2.5 + g * 2 : (h + g) * 1.0;
         const upText = (u) => { const n = S.up[u.id], c = pr.cost(u.id); return { label: L(u.name) + ' ' + '◆'.repeat(n) + '◇'.repeat(3 - n), sub: c ? c + ' ' + L(c > 1 ? 'flores' : 'flor') + (slim ? '' : ' · ' + L(u.what)) : L('al máximo') }; };
         const skText = () => { const k = pr.SKINS[skinIdx], own = S.skins.includes(k.id); return { label: L(k.name), sub: own ? L(S.skin === k.id ? 'puesto' : 'pulsa para ponértelo') : L(k.how) }; };
-        const headText = () => ({ label: S.flowers + ' ' + L(S.flowers === 1 ? 'flor' : 'flores'), sub: S.best ? L('Mejor tiempo') + ' ' + fmtTime(S.best) : L('Salva al titán para ganar flores') });
+        const headText = () => ({ label: S.flowers + ' ' + L(S.flowers === 1 ? 'flor' : 'flores'), sub: pr.best() ? L('Mejor tiempo') + ' ' + fmtTime(pr.best()) : L('Salva al titán para ganar flores') });
         const head = addStone(screens.shrine, gShrine, { kind: 'tablet', ...headText(), w: portrait ? W * 0.8 : clamp(W * 0.34, 260, 400), h: clamp(h, 54, 70), depth: 20, x: 0, y: H * 0.5 - safe.top - 14 - h * 0.5, z: 0, rot: -0.014, seed: 111, delay: 0 });
         const ups = pr.UPS.map((u, i) => addBtn('shrine', gShrine, { kind: 'tablet', big: true, ...upText(u), w, h, depth: 20, x: xl, y: y0 - i * (h + g), z: (3 - i) * 5, rot: (i % 2 ? 1 : -1) * 0.02, seed: 113 + i * 3, delay: 0.06 * (i + 1),
           action: () => { if (pr.buy(u.id)) { refresh(); spawnSpark(xl, y0 - i * (h + g), w * 0.7, 14); } else say(L('Te faltan flores')); } }));
@@ -1563,10 +1565,10 @@
         });
         const by = portrait ? -H * 0.24 : shortLand ? -H * 0.5 + Math.max(safe.bottom, 8) + bh * 0.5 : -mh * 0.5 - bh * 0.05;
         if (portrait) {
-          addBtn('end', gEnd, { kind: 'button', label: L('Jugar otra vez'), healed: true, action: () => opts.play?.(), w: bw + 28, h: bh, depth: 18, x: -6, y: by + bh * 0.5, z: 14, rot: 0.024, seed: 55, delay: 0.07 });
+          addBtn('end', gEnd, { kind: 'button', label: L('Siguiente titán'), healed: true, action: () => opts.nextTitan?.(), w: bw + 28, h: bh, depth: 18, x: -6, y: by + bh * 0.5, z: 14, rot: 0.024, seed: 55, delay: 0.07 });
           addBtn('end', gEnd, { kind: 'button', label: L('Portada'), healed: true, action: () => opts.home?.(), w: bw + 6, h: bh, depth: 18, x: 10, y: by - bh * 0.44, z: 7, rot: -0.028, seed: 59, delay: 0.14 });
         } else {
-          addBtn('end', gEnd, { kind: 'button', label: L('Jugar otra vez'), healed: true, action: () => opts.play?.(), w: bw + 14, h: bh, depth: 18, x: -bw * (shortLand ? 1.03 : 0.54), y: by, z: 14, rot: -0.025, seed: 55, delay: 0.07 });
+          addBtn('end', gEnd, { kind: 'button', label: L('Siguiente titán'), healed: true, action: () => opts.nextTitan?.(), w: bw + 14, h: bh, depth: 18, x: -bw * (shortLand ? 1.03 : 0.54), y: by, z: 14, rot: -0.025, seed: 55, delay: 0.07 });
           addBtn('end', gEnd, { kind: 'button', label: L('Portada'), healed: true, action: () => opts.home?.(), w: bw - 10, h: bh, depth: 18, x: bw * (shortLand ? 0.98 : 0.54), y: by - (shortLand ? 0 : 4), z: 7, rot: 0.028, seed: 59, delay: 0.14 });
         }
       }
@@ -1928,7 +1930,9 @@
       else if (e.type === 'weak') showTemp(L('Más rápido'), 1.8);
       else if (e.type === 'ripme') showTemp(L('Arranca el nudo'), 2.5, HOLD[+!!touch]);
       else if (e.type === 'pulsewarn') showTemp(L('¡Aléjate!'), 2.0);
-      else if (e.type === 'down') showTemp(L('El titán te devuelve al suelo'), 3.0);
+      else if (e.type === 'gustwarn') showTemp(L('¡Coletazo! Cuélgate'), 2.0, HOLD[+!!touch]);
+      else if (e.type === 'cloud') { if (e.p && cloudCount++ < 2) showTemp(L('Las nubes te devuelven arriba'), 2.4); }
+      else if (e.type === 'down') showTemp(L(globalThis.WORLD.sky ? 'La ballena te lanza a una isla' : 'El titán te devuelve al suelo'), 3.0);
       else if (e.type === 'heal') {
         const z = globalThis.GAME?.state.prize;
         if (z) prizeText = '+' + z.flowers + ' ' + L('flores') + (z.won.length ? ' · ' + L('Aspecto nuevo') + ': ' + z.won.map((k) => L(k.name)).join(', ') : z.next ? ' · ' + L('Siguiente reto') + ': ' + L(z.next.how) : z.record ? ' · ' + L('Mejor tiempo') : '');
@@ -1942,7 +1946,7 @@
     }
 
     // ---------- Actualización por fotograma (cero asignaciones) ----------
-    let uiTime = 0, sparkAcc = 0;
+    let uiTime = 0, sparkAcc = 0, cloudCount = 0;
     const _nPos = new THREE.Vector3(), _camFwd = new THREE.Vector3(), _toNode = new THREE.Vector3();
 
     function stepStone(st, dt, isActive, isPressed) {

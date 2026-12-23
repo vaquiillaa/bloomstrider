@@ -173,6 +173,37 @@
   const statics = [groundPiece, ...rocks];
   const spawn = [348, height(348, 0) + 1, 0];
 
-  globalThis.WORLD = { height, rocks, groundPiece, statics, spawn, RING };
+  // --- Segundo mundo: archipiélago sobre un mar de nubes. El valle queda debajo; caer no mata, las nubes te devuelven ---
+  const ALT = 96, CLOUD = 100;
+  function island(i, ang, rad, y, size, arch) {
+    const s = size, prims = [
+      { t: 'ell', c: [0, 0, 0], r: [s, s * 0.34, s * 0.92], k: 2.5 },
+      { t: 'cap', a: [0, -s * 0.2, 0], b: [s * 0.12, -s * 1.15, s * 0.08], ra: s * 0.62, rb: s * 0.12, k: 3 },
+      { t: 'cap', a: [-s * 0.45, -s * 0.1, s * 0.2], b: [-s * 0.4, -s * 0.75, s * 0.25], ra: s * 0.36, rb: s * 0.1, k: 2.5 }
+    ];
+    if (arch) prims.push( // arco de piedra: enganche alto y silueta
+      { t: 'cap', a: [0, 0, -s * 0.62], b: [0, s * 1.15, -s * 0.5], ra: s * 0.2, rb: s * 0.14, k: 2 },
+      { t: 'cap', a: [0, s * 1.15, -s * 0.5], b: [0, s * 1.3, s * 0.28], ra: s * 0.14, rb: s * 0.13, k: 2 },
+      { t: 'cap', a: [0, s * 1.3, s * 0.28], b: [0, 0, s * 0.62], ra: s * 0.13, rb: s * 0.2, k: 2 });
+    const pc = P.makePiece({ name: 'spire_i' + i, prims, amp: 0.8, freq: 0.12, climb: true, hook: true, pos: [Math.cos(ang) * rad, y, Math.sin(ang) * rad], quat: P.qAxis([0, 1, 0], -ang) });
+    let ty = y + s * 0.34 + 4; const at = (h) => P.dist(pc, [pc.pos[0], h, pc.pos[2]]); // de pie justo encima
+    while (ty > y && at(ty) > 0.95) ty -= 0.05;
+    pc.top = [pc.pos[0], ty, pc.pos[2]];
+    return pc;
+  }
+  function goSky() {
+    const isles = [island(0, 0, RING + 96, ALT + 52, 17, false)];
+    for (let i = 1; i < 18; i++) { // a los lados de la ruta, alternando altura
+      const out = i % 2 ? -1 : 1;
+      isles.push(island(i, (i * TAU) / 18, RING + out * (88 + (i % 3) * 5), ALT + 44 + ((i * 5) % 4) * 11, 10.5 + (i % 3) * 2.2, i % 3 === 1));
+    }
+    for (let i = 0; i < 9; i++) isles.push(island(18 + i, ((i + 0.5) * TAU) / 9, RING + (i % 2 ? 12 : -12), ALT + 148 + (i % 3) * 6, 8 + (i % 2) * 2, false)); // sobre el lomo
+    for (const [a, r, y, s] of [[0.09, 292, 78, 6], [-0.1, 286, 86, 6.5]]) isles.push(island(isles.length, a, r, ALT + y, s, false)); // primeros columpios
+    Object.assign(W, { sky: true, ALT, CLOUD, rocks: isles, statics: [groundPiece, ...isles], spawn: [...isles[0].top] });
+    return W;
+  }
+  const TAU = Math.PI * 2;
+  const W = globalThis.WORLD = { height, rocks, groundPiece, statics, spawn, RING, goSky };
+  if (globalThis.LEVEL === 'whale') goSky();
   if (typeof module !== 'undefined') module.exports = globalThis.WORLD;
 })();

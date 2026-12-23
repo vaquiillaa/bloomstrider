@@ -32,6 +32,12 @@
     'El titán te devuelve al suelo': 'The titan throws you back down', '¡Gancho a los cuernos!': 'Hook onto the horns!', '¡Agárrate!': 'Hold on!',
     'Rompe los nudos de sus patas': 'Break the knots on its legs', 'Sube al lomo y limpia su espalda': 'Climb up and clear its back',
     'Corre hasta su cabeza': 'Run to its head', 'Cae y golpea su corazón': 'Drop down and strike its heart', 'Te lleva con él': 'It carries you along',
+    'Titán': 'Titan', 'Coloso': 'Colossus', 'Ballena': 'Whale', 'Siguiente titán': 'Next titan', 'La ballena está despertando…': 'The whale is waking…',
+    'Una ballena vuela sobre las nubes.': 'A whale flies above the clouds.', 'El coloso camina en el valle.': 'The colossus walks the valley.',
+    'Rompe los nudos de sus aletas': 'Break the knots on its fins', 'Entra en su boca y golpea su corazón': 'Fly into its mouth and strike its heart',
+    '¡Coletazo! Cuélgate': 'Tail blast! Swing from something', 'Las nubes te devuelven arriba': 'The clouds bounce you back up', 'La ballena te lanza a una isla': 'The whale throws you onto an island',
+    'Entra en su boca': 'Get into its mouth', 'Colócate en el aire, delante': 'Be in the air in front of it', 'Engánchate a ella: la cuerda te sube': 'Hook onto it: the rope pulls you up',
+    'Marea': 'Tide', 'Nube': 'Cloud', 'Salva a la ballena': 'Save the whale', 'Salva a la ballena cayendo a las nubes ocho veces o menos': 'Save the whale falling into the clouds eight times or fewer',
     'El titán está despertando…': 'The titan is waking…',
     'No se puede abrir el juego. Hace falta conexión a internet y un navegador con WebGL 2.': 'The game could not start. It needs an internet connection and a browser with WebGL 2.',
   };

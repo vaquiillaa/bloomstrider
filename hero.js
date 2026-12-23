@@ -108,6 +108,24 @@ globalThis.createHero = function createHero(THREE, art, scene, { still = false }
         const u = arm[s > 0 ? 1 : 0]; add(u.up, art.lump(0.16, 0.25, 1, 0.75), moss, s * 0.03, 0.03); add(u.fore, horn([[s * 0.05, 0, 0], [s * 0.16, 0.06, -0.03], [s * 0.2, 0.2, -0.04]], 0.035), wood); });
       ring(p, horn([[0, 0.05, 0], [0, -0.14, 0.05], [0.04, -0.36, 0.03]], 0.05), [wood, moss], 8, 0.18, 0.02, 0);
     } },
+    tide: { cape: 0, scarf: 0, build(h, c, p, arm) { // ballenero al revés: capucha de ballena con ojos y chorro, aletas y cola
+      const b = two(0x2f6f8c), k = two(0x1c4660), cream = M(0xf3dfbe), co = two(0xe8836a), w = lit(0xaef0f5);
+      put(add(h, new THREE.SphereGeometry(0.33, 18, 12, 0, TAU, 0, 1.65), b, 0, 0.03, -0.03), -0.3, 0, 0, 1.08, 1, 1.12);
+      put(add(h, new THREE.TorusGeometry(0.3, 0.045, 6, 20), cream, 0, 0.0, 0.1), 0.15);
+      both((s) => { add(h, ball(0.05), cream, s * 0.27, 0.17, 0.17); add(h, ball(0.028), k, s * 0.3, 0.175, 0.2); });
+      for (let i = 0; i < 5; i++) { const q = G(h, 0, 0.34, -0.05); q.rotation.y = i / 5 * TAU; add(q, horn([[0, 0, 0], [0, 0.2, 0.02], [0, 0.26, 0.12], [0, 0.18, 0.2]], 0.03), w); }
+      both((s) => { put(add(c, leaf(0.75, 0.2, 0.1), b, s * 0.12, 0.3, -0.2), -0.3, 0, s * -1.9); put(add(arm[s > 0 ? 1 : 0].fore, leaf(0.4, 0.13, 0.05), co, s * 0.05, 0), 0, 0, s * -2.2); });
+      add(p, horn([[0, 0.02, -0.12], [0, -0.08, -0.38], [0, 0.05, -0.62]], 0.14), k); both((s) => put(add(p, leaf(0.44, 0.15, 0.05), co, 0, 0.05, -0.6), -1.4, 0, s * -0.95));
+    } },
+    cloud: { cape: 0, scarf: 1, build(h, c, p, arm) { // jinete de nubes: melena, hombreras y falda de nube con un sol detrás
+      const w = M(0xf7f2ff), l = M(0xcfc3ea), sun = lit(0xffc46b);
+      for (let i = 0; i < 9; i++) { const a = i / 9 * TAU, r = i % 2 ? 0.2 : 0.24; add(h, art.lump(0.17 + (i % 3) * 0.03, 0.12, 2, 0.9), i % 3 ? w : l, Math.sin(a) * r, 0.2 + (i % 2) * 0.05, Math.cos(a) * r * 0.8 - 0.08); }
+      add(h, art.lump(0.25, 0.12, 2, 0.8), w, 0, 0.36, -0.05);
+      add(c, new THREE.TorusGeometry(0.42, 0.035, 6, 28), sun, 0, 0.35, -0.3);
+      for (let i = 0; i < 9; i++) put(add(c, new THREE.ConeGeometry(0.05, 0.2, 5).translate(0, 0.56, 0), sun, 0, 0.35, -0.3), 0, 0, i / 9 * TAU);
+      both((s) => { const u = arm[s > 0 ? 1 : 0]; add(u.up, art.lump(0.19, 0.12, 2, 0.8), w, s * 0.04, 0.03); add(u.fore, art.lump(0.12, 0.12, 2, 0.8), l, 0, -0.12); });
+      for (let i = 0; i < 9; i++) { const a = i / 9 * TAU; add(p, art.lump(0.17, 0.12, 2, 0.85), i % 2 ? w : l, Math.sin(a) * 0.23, -0.06 - (i % 2) * 0.06, Math.cos(a) * 0.23); }
+    } },
     bloom: { cape: 0, scarf: 0, build(h, c, p, arm) { // flor viva: corola alrededor de la cara, alas de mariposa y falda de pétalos
       const k = two(0xf08aa0), d = two(0xd9557f), y = two(0xffd35c), g = two(0x7fb04a);
       put(add(h, new THREE.SphereGeometry(0.28, 14, 10, 0, TAU, 0, 1.5), g, 0, 0.02, -0.04), -0.35);

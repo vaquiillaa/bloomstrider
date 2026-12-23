@@ -164,6 +164,18 @@ globalThis.createNature = function createNature(THREE, art, { mergeGeometries },
     }
   }
 
+  // ---------- Mar de nubes bajo la ballena ----------
+  if (W.sky) {
+    const g = art.lump(1, 0.35, 3, 0.55), m = new THREE.InstancedMesh(g, art.mat(0xffffff, { grain: 0.5, emissive: 0x9a86b8, emissiveIntensity: 0.4 }), small ? 260 : 420), c = new THREE.Color(), dm = new THREE.Object3D();
+    for (let i = 0; i < m.count; i++) { // espiral uniforme hasta las montañas, más grandes cuanto más lejos
+      const r = 20 + 560 * Math.sqrt((i + 0.5) / m.count), a = i * 2.39996, s = (17 + rnd() * 15) * (0.8 + r / 560);
+      dm.position.set(Math.cos(a) * r, W.CLOUD - 13 - rnd() * 7, Math.sin(a) * r); dm.rotation.set(0, rnd() * TAU, 0); dm.scale.set(s * (1.1 + rnd() * 0.5), s * (0.5 + rnd() * 0.35), s); dm.updateMatrix();
+      m.setMatrixAt(i, dm.matrix); m.setColorAt(i, c.setHSL(0.72 + rnd() * 0.2, 0.35, 0.8 + rnd() * 0.12));
+    }
+    m.frustumCulled = false; m.receiveShadow = true; scene.add(m);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(760, 48).rotateX(-Math.PI / 2), art.mat(0xcfc0e0, { grain: 0.6 })); floor.position.y = W.CLOUD - 16; scene.add(floor);
+  }
+
   const sky = [[new THREE.Color(0.86, 0.5, 0.42), new THREE.Color(0.16, 0.26, 0.6)], [new THREE.Color(0.52, 0.42, 0.50), new THREE.Color(0.04, 0.11, 0.30)]];
   return {
     update(t, camera, storm) {
