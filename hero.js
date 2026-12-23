@@ -1,0 +1,233 @@
+// El protagonista: esqueleto con codos y rodillas, poses con muelles, capa y bufanda con física.
+// createHero(THREE, art, scene, {still}) -> { group, hand, update(state, dt), kick(tipo, fuerza) }
+globalThis.createHero = function createHero(THREE, art, scene, { still = false } = {}) {
+  const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+  const sat = (x) => Math.max(0, Math.min(1, x)), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t;
+  const ease = (x) => x * x * (3 - 2 * x), TAU = Math.PI * 2;
+  const M = (c, o = {}) => art.mat(c, { grain: 0.4, ...o });
+  const teal = M(0x2a7f86), tealD = M(0x17505e), skin = M(0xffecd2), ink = M(0x241820, { grain: 0.2 }), hair = M(0x5a3226), boot = M(0x7a4528), pants = M(0x4a3430),
+    coral = M(0xe8503a, { side: THREE.DoubleSide }), capeMat = M(0x23707a, { side: THREE.DoubleSide }), brass = M(0xe8a93c), hoodMat = M(0xffffff, { vertexColors: true, side: THREE.DoubleSide });
+  const G = (p, x = 0, y = 0, z = 0) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
+  const add = (p, geo, mat, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = m.receiveShadow = true; p.add(m); return m; };
+  const limb = (r0, r1, len) => new THREE.CylinderGeometry(r0, r1, len, 9).translate(0, -len / 2, 0);
+  const ball = (r) => new THREE.SphereGeometry(r, 10, 8);
+
+  // ---------- Cuerpo (frente = +Z, pies en y = 0) ----------
+  const HIP = 0.6, group = new THREE.Group(), spin = G(group, 0, HIP + 0.18), hips = G(spin, 0, -0.18);
+  scene.add(group);
+  const mkLeg = (s) => {
+    const thigh = G(hips, s * 0.115, 0, 0);
+    add(thigh, ball(0.105), pants); add(thigh, limb(0.1, 0.08, 0.29), pants);
+    const shin = G(thigh, 0, -0.29, 0);
+    add(shin, ball(0.082), pants); add(shin, limb(0.088, 0.075, 0.25), boot); add(shin, new THREE.TorusGeometry(0.086, 0.022, 6, 10).rotateX(Math.PI / 2), boot, 0, -0.03);
+    const foot = G(shin, 0, -0.25, 0);
+    add(foot, art.lump(0.1, 0.08, 1, 0.68), boot, 0, 0, 0.05).scale.set(0.95, 0.9, 1.5);
+    return { thigh, shin, foot };
+  };
+  const L = [mkLeg(-1), mkLeg(1)];
+  const chest = G(hips, 0, 0.03, 0);
+  add(chest, new THREE.LatheGeometry([[0, -0.1], [0.25, -0.12], [0.235, 0], [0.19, 0.1], [0.205, 0.28], [0.17, 0.44], [0, 0.5]].map(([x, y]) => new THREE.Vector2(x, y)), 14), teal);
+  add(chest, new THREE.TorusGeometry(0.198, 0.032, 6, 14).rotateX(Math.PI / 2), boot, 0, 0.08);
+  add(chest, new THREE.BoxGeometry(0.09, 0.075, 0.04), brass, 0, 0.08, 0.205);
+  add(chest, new THREE.TorusGeometry(0.19, 0.075, 8, 16).rotateX(Math.PI / 2), coral, 0, 0.47, 0.01);
+  const mkArm = (s) => {
+    const up = G(chest, s * 0.215, 0.385, 0);
+    add(up, ball(0.088), teal); add(up, limb(0.08, 0.066, 0.24), teal);
+    const fore = G(up, 0, -0.24, 0);
+    add(fore, ball(0.068), s > 0 ? brass : tealD); add(fore, limb(s > 0 ? 0.088 : 0.066, 0.062, 0.2), s > 0 ? brass : tealD);
+    const palm = G(fore, 0, -0.25, 0);
+    add(palm, art.lump(0.075, 0.12, 1), boot);
+    return { up, fore, palm };
+  };
+  const A = [mkArm(-1), mkArm(1)];
+  const head = G(chest, 0, 0.55, 0.01), hd = G(head, 0, 0.21, 0);
+  add(hd, art.lump(0.25, 0.06, 2, 0.96), skin);
+  add(hd, art.lump(0.16, 0.2, 1, 0.52), hair, 0, 0.15, 0.15).scale.set(1.25, 0.65, 0.72);
+  const eyes = [-1, 1].map((s) => add(hd, new THREE.SphereGeometry(0.038, 8, 6), ink, s * 0.09, 0.0, 0.232));
+  const hood = (z1) => art.grid(18, 10, (u, v, out) => {
+    const phi = mix(-Math.PI * 0.68, Math.PI * 0.68, u), w = Math.pow(v, 1.15);
+    out.set(Math.sin(phi) * mix(0.29, 0.03, w), Math.cos(phi) * mix(0.3, 0.03, w) + 0.03 - 0.1 * v * v, mix(0.14 - Math.pow(Math.sin(phi * 0.7), 2) * 0.06, z1, Math.pow(v, 0.85)));
+  }, (u, v) => (v < 0.09 ? 0xe8a93c : v > 0.72 ? 0x174f5c : 0x2a7f86));
+  const hoodMesh = add(hd, hood(-0.46), hoodMat);
+  // Aspecto: [tela, tela oscura, bufanda, herrajes]
+  function skin4([a, b, s, m]) {
+    teal.color.set(a); tealD.color.set(b); capeMat.color.set(a).multiplyScalar(0.86); coral.color.set(s); brass.color.set(m);
+    const at = hoodMesh.geometry.attributes.color, k = new THREE.Color();
+    for (let i = 0; i < at.count; i++) { const v = (i % 11) / 10; k.set(v < 0.09 ? m : v > 0.72 ? b : a); at.setXYZ(i, k.r, k.g, k.b); }
+    at.needsUpdate = true;
+  }
+
+  // ---------- Telas: posiciones relativas al jugador, así ni la velocidad ni el titán las estiran ----------
+  function cloth(cols, rows, w0, w1, len, mat, parent, y, z) {
+    const N = cols * rows, pos = Array.from({ length: N }, () => V()), old = Array.from({ length: N }, () => V());
+    const anchor = Array.from({ length: cols }, (_, i) => { const a = new THREE.Object3D(), u = cols > 1 ? i / (cols - 1) - 0.5 : 0; a.position.set(u * w0, y, z + (cols > 2 ? u * u * 0.35 : 0)); parent.add(a); return a; });
+    const seg = len / (rows - 1), width = (r) => mix(w0, w1, r / (rows - 1)) / Math.max(1, cols - 1);
+    return { cols, rows, N, pos, old, anchor, seg, width, mat, init: false };
+  }
+  const cape = cloth(5, 7, 0.42, 0.78, 0.86, capeMat, chest, 0.44, -0.15), tails = [cloth(1, 11, 0, 0, 1.9, coral, chest, 0.46, -0.2), cloth(1, 8, 0, 0, 1.15, coral, chest, 0.45, -0.19)];
+  tails[0].anchor[0].position.x = -0.05; tails[1].anchor[0].position.x = 0.07;
+  const surface = (cols, rows, mat) => {
+    const g = new THREE.BufferGeometry(), ix = [];
+    for (let r = 0; r < rows - 1; r++) for (let c = 0; c < cols - 1; c++) { const a = r * cols + c; ix.push(a, a + cols, a + 1, a + 1, a + cols, a + cols + 1); }
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(cols * rows * 3), 3).setUsage(THREE.DynamicDrawUsage)); g.setIndex(ix);
+    const m = new THREE.Mesh(g, mat); m.frustumCulled = false; m.castShadow = true; scene.add(m); return m;
+  };
+  cape.mesh = surface(5, 7, capeMat); for (const t of tails) t.mesh = surface(2, t.rows, coral);
+  const t1 = V(), t2 = V(), t3 = V(), wind = V(), aw = V(), back = V(), mid = V(), clothV = V();
+  function simCloth(c, dt, gust) {
+    const n = dt > 0.02 ? 2 : 1, h = dt / n;
+    for (let sub = 0; sub < n; sub++) {
+      const keep = Math.exp(-4.5 * h);
+      for (let i = 0; i < c.N; i++) {
+        const p = c.pos[i], o = c.old[i], r = Math.floor(i / c.cols), k = r / (c.rows - 1);
+        if (!r) continue;
+        const f = Math.sin(time * 8.5 - r * 0.9 + i) * gust * k;
+        t1.copy(p).sub(o).multiplyScalar(keep); o.copy(p); p.add(t1);
+        p.x += (wind.x + right.x * f) * h * h; p.y += (wind.y - 15 + Math.cos(time * 7 - r) * gust * 0.4 * k) * h * h; p.z += (wind.z + right.z * f) * h * h;
+      }
+      const link = (a, b, L0) => { t1.subVectors(c.pos[b], c.pos[a]); const d = t1.length() || 1e-5, q = (d - L0) / d; if (a < c.cols) c.pos[b].addScaledVector(t1, -q); else { c.pos[a].addScaledVector(t1, q * 0.5); c.pos[b].addScaledVector(t1, -q * 0.5); } };
+      for (let it = 0; it < 6; it++) {
+        for (let i = 0; i < c.cols; i++) c.pos[i].copy(c.anchor[i].getWorldPosition(aw)).sub(origin);
+        for (let r = 1; r < c.rows; r++) for (let i = 0; i < c.cols; i++) { const a = r * c.cols + i; link(a - c.cols, a, c.seg); if (i) { t1.subVectors(c.pos[a], c.pos[a - 1]); const d = t1.length() || 1e-5, q = (d - c.width(r)) / d * 0.5; c.pos[a - 1].addScaledVector(t1, q); c.pos[a].addScaledVector(t1, -q); } }
+        // La tela no atraviesa la espalda ni las piernas
+        for (let i = c.cols; i < c.N; i++) { const p = c.pos[i], r = Math.floor(i / c.cols) / (c.rows - 1), d = t1.copy(p).sub(mid).dot(back), m = 0.16 + 0.1 * r; if (d < m) p.addScaledVector(back, (m - d) * 0.6); }
+      }
+    }
+  }
+  function drawCloth(c) {
+    const at = c.mesh.geometry.attributes.position, a = at.array;
+    if (c.cols > 1) c.pos.forEach((p, i) => { a[i * 3] = p.x + origin.x; a[i * 3 + 1] = p.y + origin.y; a[i * 3 + 2] = p.z + origin.z; });
+    else for (let i = 0; i < c.rows; i++) {
+      t1.subVectors(c.pos[Math.min(i + 1, c.rows - 1)], c.pos[Math.max(i - 1, 0)]).normalize();
+      t2.crossVectors(t1, up).normalize(); t3.crossVectors(t1, t2);
+      const k = i / (c.rows - 1), tw = 0.75 + 0.7 * Math.sin(time * 2.6 - k * 4), w = 0.085 * (0.75 + 0.6 * k); // la cinta gira para que nunca se vea de canto entera
+      t2.multiplyScalar(Math.cos(tw) * w).addScaledVector(t3, Math.sin(tw) * w);
+      const p = c.pos[i], j = i * 6;
+      a[j] = p.x + origin.x - t2.x; a[j + 1] = p.y + origin.y - t2.y; a[j + 2] = p.z + origin.z - t2.z; a[j + 3] = p.x + origin.x + t2.x; a[j + 4] = p.y + origin.y + t2.y; a[j + 5] = p.z + origin.z + t2.z;
+    }
+    at.needsUpdate = true; c.mesh.geometry.computeVertexNormals();
+  }
+
+  // ---------- Poses: cada canal es un muelle, así las transiciones se pasan un poco y vuelven ----------
+  // Ángulos: muslo/brazo hacia delante +, rodilla/codo flexión +, abre = separación lateral
+  const KEYS = ['y', 'pitch', 'roll', 'twist', 'chest', 'chestR', 'nod', 'tL', 'tR', 'kL', 'kR', 'oL', 'oR', 'fL', 'fR', 'aL', 'aR', 'eL', 'eR', 'wL', 'wR', 'sq'];
+  const X = {}, S = {}; for (const k of KEYS) X[k] = S[k] = 0;
+  const REST = { y: 0, pitch: 0, roll: 0, twist: 0, chest: 0, chestR: 0, nod: 0, tL: 0, tR: 0, kL: 0.08, kR: 0.08, oL: 0.05, oR: 0.05, fL: 0, fR: 0, aL: 0, aR: 0, eL: 0.25, eR: 0.25, wL: 0.16, wR: 0.16, sq: 0 };
+  let time = 0, phase = 0, climb = 0, flipT = 9, flipDur = 1, flips = 0, throwT = 9, rollT = 9, airT = 0, turn = 0, headYaw = 0, blink = 2, lastYaw = null, lean = 0;
+  const origin = V(), up = V(0, 1, 0), fwd = V(0, 0, 1), right = V(1, 0, 0), pf = V(0, 0, 1), rope = V(), basis = new THREE.Matrix4(), q0 = new THREE.Quaternion(), q1 = new THREE.Quaternion(), DOWN = V(0, -1, 0), handW = V(), vel = V();
+
+  function pose(s, dt) {
+    const T = { ...REST }, sp = s.speed, m = s.mode;
+    let k = 260, c = 24;
+    if (m === 'run') {
+      const n = sat(sp / 14), amp = mix(0.45, 1.02, n);
+      phase += dt * mix(8, 17.5, n);
+      const a = Math.sin(phase), b = Math.cos(phase);
+      k = 1500; c = 70;
+      T.tL = a * amp + 0.16 * n; T.tR = -a * amp + 0.16 * n;
+      T.kL = 0.22 + Math.max(0, b) * 1.55 * n + (1 - n) * 0.2; T.kR = 0.22 + Math.max(0, -b) * 1.55 * n + (1 - n) * 0.2;
+      T.fL = -a * 0.35; T.fR = a * 0.35;
+      T.y = (Math.abs(b) - 0.55) * 0.13 * n - 0.03; T.pitch = 0.1 + 0.2 * n; T.twist = a * 0.16; T.chest = 0.05; T.chestR = -a * 0.06; T.nod = -0.18 * n;
+      T.aL = -a * 1.05 * amp; T.aR = a * 1.05 * amp; T.eL = 1.15 + a * -0.35; T.eR = 1.15 + a * 0.35; T.wL = T.wR = 0.2;
+      T.roll = lean;
+    } else if (m === 'climb') {
+      climb += dt * clamp(sp * 1.25, 0, 11);
+      const a = Math.sin(climb), still0 = sp < 0.6;
+      k = 420; c = 34; T.y = 0.06; T.chest = 0.1; T.nod = -0.42; T.roll = still0 ? 0 : a * 0.1;
+      T.aL = 2.35 + a * 0.5; T.aR = 2.35 - a * 0.5; T.eL = 0.75 - a * 0.55; T.eR = 0.75 + a * 0.55; T.wL = T.wR = 0.38;
+      T.tL = 0.75 - a * 0.5; T.tR = 0.75 + a * 0.5; T.kL = 1.25 - a * 0.6; T.kR = 1.25 + a * 0.6; T.oL = T.oR = 0.34;
+    } else if (m === 'hang') {
+      const j = s.shaking ? Math.sin(time * 9) : Math.sin(time * 1.8) * 0.15, wall = up.y < 0.55;
+      if (wall) { T.y = -0.05; T.aL = 2.7; T.aR = 2.6; T.eL = T.eR = 0.3; T.tL = 0.35 + j * 0.5; T.tR = 0.55 - j * 0.45; T.kL = 0.9 - j * 0.3; T.kR = 1.1; T.nod = -0.4; }
+      else { T.y = -0.27; T.pitch = 0.75; T.nod = -0.75; T.aL = T.aR = 1.0; T.eL = T.eR = 0.35; T.tL = 1.55; T.tR = 0.75; T.kL = 1.9; T.kR = 1.7; T.roll = j * 0.2; }
+      T.wL = T.wR = 0.4; T.oL = T.oR = 0.22; T.twist = j * 0.16;
+    } else if (m === 'swing') {
+      // Baja encogido y al subir lanza las piernas hacia delante: así se lee la inercia
+      const g = clamp(vel.y / 22, -1, 1), r = Math.max(0, g), d = Math.max(0, -g);
+      k = 120; c = 14; T.chest = 0.1 - r * 0.25; T.pitch = d * 0.35 - r * 0.45; T.nod = r * 0.25 - d * 0.3;
+      T.tL = 0.35 + r * 1.05 - d * 0.75; T.tR = 0.1 + r * 0.95 - d * 0.35; T.kL = 0.5 + d * 1.0 - r * 0.35; T.kR = 0.75 + d * 0.7 - r * 0.4; T.fL = T.fR = -0.5;
+      T.aL = -0.5 + r * 0.5 + Math.sin(time * 3) * 0.12; T.eL = 0.5; T.wL = 0.95; T.aR = 2.9; T.eR = 0.08; T.wR = 0.05;
+    } else if (m === 'air') {
+      airT += dt;
+      const g = clamp(vel.y / 20, -1, 1), r = Math.max(0, g), d = Math.max(0, -g), fast = sat((sp - 24) / 26), w = Math.sin(time * 10), w2 = Math.cos(time * 10);
+      k = 190; c = 19; T.pitch = 0.12 + fast * 0.75 - r * 0.1; T.nod = -0.15 - fast * 0.5; T.chest = 0.06;
+      T.tL = mix(0.25 + r * 1.0, -0.25, fast) + d * w * 0.4 * (1 - fast); T.tR = mix(-0.3 - r * 0.2, -0.4, fast) - d * w * 0.4 * (1 - fast);
+      T.kL = mix(0.5 + r * 0.9, 0.35, fast) + d * 0.3; T.kR = mix(0.45, 0.55, fast) + d * 0.4; T.fL = T.fR = -0.5; T.oL = T.oR = 0.12 + d * 0.1;
+      T.aL = mix(0.5 * r - 0.3, -0.7, fast) + d * w * 0.45; T.aR = mix(1.3 * r - 0.3, -0.6, fast) + d * w2 * 0.45;
+      T.wL = mix(0.8 + d * 0.75, 0.75, fast); T.wR = mix(0.7 + d * 0.75, 0.75, fast); T.eL = T.eR = 0.35;
+      if (flipT < flipDur) { const e = Math.sin(Math.PI * sat(flipT / flipDur)); for (const [n, v] of [['tL', 1.9], ['tR', 1.8], ['kL', 2.1], ['kR', 2.1], ['aL', 1.0], ['aR', 1.0], ['eL', 1.3], ['eR', 1.3], ['wL', 0.15], ['wR', 0.15], ['chest', 0.5], ['pitch', 0]]) T[n] = mix(T[n], v, e); k = 420; c = 34; }
+    } else {
+      const b = Math.sin(time * 2.3), sh = Math.sin(time * 0.55);
+      T.y = -0.015 + b * 0.008; T.chest = 0.03 + b * 0.025; T.roll = sh * 0.035; T.tL = 0.06; T.tR = -0.08; T.kL = 0.12; T.oL = 0.09; T.oR = 0.09; T.aL = 0.06 + b * 0.03; T.aR = -0.04 - b * 0.03; T.eL = 0.3 + b * 0.04; T.eR = 0.42; T.wL = 0.2; T.wR = 0.22; T.nod = -0.02 + b * 0.012;
+      T.twist = sh * 0.05;
+    }
+    if (throwT < 0.22) { T.aR = 2.2; T.eR = 0; T.wR = 0.1; T.twist = -0.45; k = Math.max(k, 700); c = Math.max(c, 48); }
+    if (rollT < 0.5) { const e = Math.sin(Math.PI * rollT / 0.5); for (const [n, v] of [['tL', 2], ['tR', 1.9], ['kL', 2.2], ['kR', 2.2], ['chest', 0.7], ['nod', 0.6], ['aL', 1.2], ['aR', 1.2], ['eL', 1.2], ['eR', 1.2]]) T[n] = mix(T[n], v, e); T.y = mix(T.y, -0.22, e); k = 700; c = 48; }
+    const n = Math.max(1, Math.ceil(dt * 240)), h = dt / n;
+    for (const q of KEYS) { const kk = q === 'sq' ? 380 : k, cc = q === 'sq' ? 20 : c; for (let i = 0; i < n; i++) { S[q] += ((T[q] - X[q]) * kk - S[q] * cc) * h; X[q] += S[q] * h; } }
+  }
+
+  function update(s, dt) {
+    dt = clamp(dt || 0, 0, 0.05); time += dt; flipT += dt; throwT += dt; rollT += dt;
+    vel.copy(s.vel);
+    const m = s.mode;
+    if (m !== 'air') { airT = 0; if (flipT < flipDur) flipT = 9; }
+    if (m === 'swing' || m === 'climb' || m === 'hang') rollT = 9;
+    // Base: en laderas el cuerpo va casi vertical; colgado sigue la cuerda sin tumbarse del todo
+    if (m === 'climb' || (m === 'hang' && s.up.y < 0.55)) { fwd.copy(s.up).negate(); t2.set(0, 1, 0).addScaledVector(s.up, -s.up.y); if (t2.lengthSq() < 1e-3) t2.copy(s.facing); t2.normalize(); }
+    else {
+      t2.set(0, 1, 0);
+      if (m === 'swing' && s.ropeDir) t2.addScaledVector(s.ropeDir, 1.1); else if (m === 'hang') t2.copy(s.up); else if (m !== 'air') t2.addScaledVector(s.up, 0.7);
+      t2.normalize(); fwd.copy(s.facing).addScaledVector(t2, -s.facing.dot(t2));
+      if (m === 'swing') { t3.copy(vel).addScaledVector(t2, -vel.dot(t2)); if (t3.lengthSq() > 9) { t3.normalize(); if (t3.dot(pf) > -0.35) fwd.copy(t3); else fwd.copy(pf).addScaledVector(t2, -pf.dot(t2)); } } // al volver hacia atrás no se da la vuelta de golpe
+      if (fwd.lengthSq() < 1e-4) fwd.copy(pf).addScaledVector(t2, -pf.dot(t2));
+      fwd.normalize();
+    }
+    pf.copy(fwd); right.crossVectors(t2, fwd).normalize(); t3.crossVectors(fwd, right);
+    q0.setFromRotationMatrix(basis.makeBasis(right, t3, fwd));
+    group.quaternion.slerp(q0, 1 - Math.exp(-(m === 'swing' || m === 'air' ? 9 : 15) * dt));
+    // Se inclina hacia dentro en las curvas
+    const yaw = Math.atan2(fwd.x, fwd.z), dy = lastYaw === null || !dt ? 0 : Math.atan2(Math.sin(yaw - lastYaw), Math.cos(yaw - lastYaw)) / dt; lastYaw = yaw;
+    turn = mix(turn, clamp(dy, -6, 6), 1 - Math.exp(-8 * dt)); lean = clamp(-turn * 0.09, -0.38, 0.38);
+    group.position.copy(s.pos); up.copy(s.up);
+    pose(s, dt);
+    const sq = clamp(X.sq, -0.3, 0.34);
+    group.scale.set(1 + sq * 0.5, 1 - sq, 1 + sq * 0.5);
+    let fl = 0;
+    if (flipT < flipDur) fl = ease(sat(flipT / flipDur)) * TAU * flips; else if (rollT < 0.5) fl = ease(rollT / 0.5) * TAU;
+    spin.position.y = HIP + 0.18 + X.y; spin.rotation.set(X.pitch + (still ? 0 : fl), 0, X.roll);
+    chest.rotation.set(X.chest, X.twist, X.chestR); hips.rotation.y = -X.twist * 0.35;
+    [['tL', 'kL', 'oL', 'fL', -1], ['tR', 'kR', 'oR', 'fR', 1]].forEach(([t, k, o, f, sd], i) => { L[i].thigh.rotation.set(-X[t], 0, sd * X[o]); L[i].shin.rotation.x = Math.max(0, X[k]); L[i].foot.rotation.x = -X[f] * -1; });
+    [['aL', 'eL', 'wL', -1], ['aR', 'eR', 'wR', 1]].forEach(([a, e, w, sd], i) => { A[i].up.rotation.set(-X[a], 0, sd * X[w]); A[i].fore.rotation.x = -Math.max(0, X[e]); });
+    // Mira hacia donde apunta la cámara
+    let hy = 0;
+    if (s.look && m !== 'climb' && fl === 0) { hy = Math.atan2(s.look[0] * right.x + s.look[1] * right.y + s.look[2] * right.z, s.look[0] * fwd.x + s.look[1] * fwd.y + s.look[2] * fwd.z); hy = Math.abs(hy) > 2.1 ? 0 : clamp(hy, -1, 1); }
+    if (m === 'idle') hy += Math.sin(time * 0.7) * 0.25 * sat(Math.sin(time * 0.31) * 3);
+    headYaw = mix(headYaw, hy, 1 - Math.exp(-7 * dt)); head.rotation.set(X.nod - X.chest * 0.6, headYaw * 0.8 - X.twist, 0);
+    blink -= dt; if (blink < -0.13) blink = 1.6 + Math.random() * 3.5;
+    const ey = blink < 0 ? 0.12 : 1.25; for (const e of eyes) e.scale.set(0.95, ey, 0.55);
+    group.updateMatrixWorld(true);
+    // El brazo del gancho apunta de verdad a la cuerda
+    if (s.ropeDir) {
+      rope.copy(s.ropeDir); chest.getWorldQuaternion(q1).invert(); t1.copy(rope).applyQuaternion(q1).normalize();
+      A[1].up.quaternion.setFromUnitVectors(DOWN, t1); A[1].fore.rotation.x = 0; A[1].up.updateMatrixWorld(true);
+    }
+    A[1].palm.getWorldPosition(handW);
+    // Telas
+    origin.copy(s.pos); back.set(0, 0, -1).applyQuaternion(chest.getWorldQuaternion(q1)); chest.getWorldPosition(mid).sub(origin);
+    clothV.lerp(vel, 1 - Math.exp(-12 * dt)); wind.copy(clothV).multiplyScalar(-1.7).addScaledVector(back, 2.2);
+    if (wind.length() > 75) wind.setLength(75);
+    for (const c of [cape, ...tails]) {
+      if (!c.init) { c.pos.forEach((p, i) => { c.anchor[i % c.cols].getWorldPosition(p).sub(origin); p.y -= Math.floor(i / c.cols) * c.seg; p.addScaledVector(back, 0.1); c.old[i].copy(p); }); c.init = true; }
+      if (dt > 0) simCloth(c, dt, 3 + s.speed * 0.45);
+      drawCloth(c); c.mesh.visible = group.visible;
+    }
+  }
+  function kick(type, k = 1) {
+    if (type === 'jump') { S.sq = -4.2; }
+    else if (type === 'launch') { flipT = 0; flips = k > 1 ? 2 : 1; flipDur = k > 1 ? 1.0 : 0.72; S.sq = -4.5; }
+    else if (type === 'throw') { throwT = 0; }
+    else if (type === 'land') { if (k > 20 && vel.length() > 7 && !still) rollT = 0; S.sq = clamp(k * 0.2, 1.2, 6); S.y = -clamp(k * 0.08, 0.5, 2.6); S.chest = clamp(k * 0.12, 0, 4); }
+  }
+  return { group, hand: handW, update, kick, skin: skin4 };
+};

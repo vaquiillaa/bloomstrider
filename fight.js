@@ -1,0 +1,249 @@
+// Reglas del encuentro, sin dibujo ni DOM: patas → lomo → cabeza → corazón → curación → paseo.
+(() => {
+  const PH = globalThis.PHYS || require('./physics.js');
+  const { add, sub, scale, len, norm, dot, clamp } = PH;
+
+  const RULES = {
+    legSpeed: 12, heartSpeed: 16,
+    stompEvery: 11, stompHold: 1.5, ringSpeed: 34, ringMax: 46,
+    waveEvery: 5.5, waveSpeed: 21, waveH: 2.7,
+    shakeEvery: 14, shakeWarn: 1.6, shakeFor: 2.4,
+    pulseEvery: 7.5, pulseWarn: 1.4, pulseR: 24,
+    ripTime: 2, healTime: 9, rideTime: 26, regen: 9,
+  };
+  const GOALS = ['', 'Rompe los nudos de sus patas', 'Sube al lomo y limpia su espalda', 'Corre hasta su cabeza', 'Cae y golpea su corazón', '', 'Te lleva con él'];
+
+  function createFight({ P, titan, height }) {
+    const F = { phase: 1, hp: 3, t: 0, time: 0, events: [], nodes: titan.nodes, broken: new Set(), heartHits: 0, waves: [], rings: [], pulse: null,
+      warn: 0, shaking: 0, heal: 0, carry: false, goal: GOALS[1], hint: 0, RULES, falls: 0, hits: 0 };
+    const body = titan.byName.body, head = titan.byName.head;
+    const onTop = (pc) => pc && /^(body|neck|head|jaw|tail)/.test(pc.name);
+    const isGround = () => P.on && P.on.isGround;
+    const emit = (type, o = {}) => F.events.push({ type, ...o });
+    let stompT, waveT, shakeT, pulseT, hurtT, regenT, weakT, looseT, liftT, liftLeg, hintT, kneelT, throwT;
+
+    F.nodePos = (n) => PH.toWorld(n.piece, n.lp);
+    F.active = () => F.phase > 4 ? [] : F.phase === 1 || F.phase === 4
+      ? F.nodes.filter((n) => n.phase === F.phase && !F.broken.has(n.id))
+      : F.nodes.filter((n) => n.phase === F.phase && !F.broken.has(n.id)).slice(0, 1); // lomo y cabeza, de uno en uno
+
+    F.reset = () => {
+      Object.assign(F, { phase: 1, hp: 3, t: 0, time: 0, heartHits: 0, pulse: null, warn: 0, shaking: 0, heal: 0, carry: false, goal: GOALS[1], hint: 0, falls: 0, hits: 0 });
+      for (const n of F.nodes) n.rip = 0;
+      F.ripping = null; F.done = false;
+      F.broken.clear(); F.waves.length = F.rings.length = F.events.length = 0;
+      stompT = 9; waveT = 3; shakeT = 9; pulseT = 5; hurtT = regenT = weakT = looseT = liftT = hintT = kneelT = throwT = 0; liftLeg = null;
+      Object.assign(titan.ctrl, { shake: 0, headShake: 0, kneel: 0, lift: null, roar: 0, speedMul: 1, look: null });
+      place(globalThis.WORLD.spawn);
+    };
+    function place(p) {
+      PH.fling(P, [0, 0, 0]);
+      P.p = [...p]; P.noStick = 0; P.hookWas = true; // hay que volver a pulsar el gancho
+    }
+
+    function hurt(push, why) {
+      if (hurtT > 0 || F.phase > 4) return;
+      hurtT = 1.6; regenT = 0; F.hp--; F.hits++;
+      if (push) PH.fling(P, push);
+      emit('hurt', { why, shake: 0.9, slow: 0.4, slowT: 0.18 });
+      if (F.hp <= 0) {
+        F.falls++; F.hp = 3; F.waves.length = F.rings.length = 0; F.pulse = null;
+        emit('down', {});
+        const spot = F.phase === 2 ? titan.restToWorld('body', [0, 86, -34]) : F.phase === 3 ? titan.restToWorld('body', [0, 92, 22]) : null;
+        if (spot) place(spot);
+        else { // en el suelo, delante y al lado del titán
+          const s = titan.restToWorld('body', [46, 0, 34]);
+          place([s[0], height(s[0], s[2]) + 2, s[2]]);
+        }
+        shakeT = Math.max(shakeT, 7); stompT = Math.max(stompT, 6); pulseT = Math.max(pulseT, 5); waveT = Math.max(waveT, 4);
+      }
+    }
+
+    function nextPhase() {
+      F.phase++; F.goal = GOALS[F.phase]; F.t = 0;
+      F.waves.length = F.rings.length = 0; F.warn = F.shaking = 0; titan.ctrl.shake = titan.ctrl.headShake = 0; titan.ctrl.lift = null; liftLeg = null;
+      if (F.phase === 2) { kneelT = 13; shakeT = 20; waveT = 9; }
+      if (F.phase === 3) { shakeT = 9; }
+      if (F.phase === 4) { pulseT = 9; }
+      titan.ctrl.roar = 1;
+      emit('phase', { phase: F.phase, goal: F.goal, shake: 1 });
+    }
+
+    function breakNode(n, i) {
+      const c = F.nodePos(n);
+      if (n.phase === 4 && F.heartHits < 2) {
+        F.heartHits++; hurtT = 0.8; pulseT = 5; F.pulse = null;
+        const out = norm(sub(P.p, c));
+        PH.fling(P, [out[0] * 27, Math.min(out[1] * 27, 2) + 4, out[2] * 27]);
+        P.hookWas = true;
+        titan.hit(c, 1.5);
+        emit('heart', { p: c, n: F.heartHits, slow: 0.22, slowT: 0.3, shake: 1.4 });
+        return;
+      }
+      F.broken.add(n.id); titan.hit(c, 1);
+      emit('break', { p: c, i, node: n, slow: 0.25, slowT: 0.22, shake: 0.9 });
+      titan.ctrl.roar = 1;
+      if (n.phase === 4) {
+        F.phase = 5; F.goal = ''; F.t = 0; F.carry = true; F.from = [...P.p]; F.waves.length = F.rings.length = 0; F.pulse = null;
+        Object.assign(titan.ctrl, { shake: 0, headShake: 0, lift: null, speedMul: 0, look: null });
+        emit('heal', { p: c, shake: 1.6, slow: 0.3, slowT: 0.7 });
+        return;
+      }
+      if (P.on) PH.fling(P, [P.v[0] * 0.6, 15, P.v[2] * 0.6]); else P.v = add(scale(P.v, 1.08), [0, 8, 0]);
+      if (n.phase === 1) { liftLeg = n.piece.name.slice(0, 2); liftT = 1.7; stompT = R.stompEvery; }
+      if (n.id === 'head_1' || n.id === 'head_3') throwT = 0.7;
+      if (n.phase === 2) shakeT = Math.min(shakeT, 2.5);
+      if (!F.nodes.some((m) => m.phase === n.phase && !F.broken.has(m.id))) nextPhase();
+    }
+    const R = RULES;
+
+    F.update = (dt) => {
+      F.t += dt; if (F.phase < 5) F.time += dt;
+      hurtT -= dt; weakT -= dt; F.inv = hurtT;
+      titan.ctrl.roar = Math.max(0, titan.ctrl.roar - dt * 0.6);
+      if ((regenT += dt) > R.regen && F.hp < 3) { F.hp++; regenT = 0; emit('regen'); }
+      hints(dt);
+      if (F.phase >= 5) return finale(dt);
+
+      // Te mira cuando puede verte; cabeza y corazón le hacen buscar arriba o abajo
+      titan.ctrl.look = F.phase === 3 && P.on === head ? null : P.p;
+
+      // --- Golpes a los nudos ---
+      let near = null;
+      for (const n of F.active()) {
+        const c = F.nodePos(n), d = len(sub(P.p, c));
+        if (d > n.r + 1.6) continue;
+        if (n.phase === 2 || n.phase === 3) { // se arrancan agarrándose a ellos; soltarse para esquivar no pierde todo
+          if (P.gripping || (P.rope && P.reeling)) { near = n; // también colgado de la cuerda junto al nudo
+            n.rip = (n.rip || 0) + dt / R.ripTime; if (n.rip >= 1) { n.rip = 0; breakNode(n, F.nodes.indexOf(n)); break; } }
+          else if (weakT <= 0 && P.on) { weakT = 3; emit('ripme', { p: c }); }
+          continue;
+        }
+        const rel = P.on ? len(P.v) : len(sub(P.v, PH.pointVel(n.piece, P.p)));
+        const need = n.phase === 1 ? R.legSpeed : R.heartSpeed;
+        if (n.phase === 4 && hurtT > 0) continue;
+        if (rel >= need) { breakNode(n, F.nodes.indexOf(n)); break; }
+        if (weakT <= 0) { weakT = 1.5; emit('weak', { p: c }); }
+        if (!P.on) { const o = norm(sub(P.p, c)); P.v = add(P.v, scale(o, 9)); }
+      }
+      F.ripping = near;
+      for (const n of F.nodes) if (n !== near && n.rip > 0) n.rip = Math.max(0, n.rip - dt * 0.25);
+      if (F.phase >= 5) return;
+
+      // --- Patas: levanta la más cercana y pisa ---
+      if (F.phase === 1 || F.phase === 4) {
+        if ((stompT -= dt) <= 0 && !liftLeg && F.phase === 1) {
+          let best = null, bd = 62;
+          for (const L of ['FL', 'FR', 'BL', 'BR']) { const d = len(sub(titan.byName['lo' + L].pos, P.p)); if (d < bd) { bd = d; best = L; } }
+          if (best) { liftLeg = best; liftT = R.stompHold; emit('lift', { leg: best }); }
+          stompT = R.stompEvery;
+        }
+      }
+      if (liftLeg) { titan.ctrl.lift = { leg: liftLeg }; if ((liftT -= dt) <= 0) { titan.ctrl.lift = null; liftLeg = null; } }
+      for (const r of F.rings) {
+        r.r += R.ringSpeed * dt;
+        const d = Math.hypot(P.p[0] - r.p[0], P.p[2] - r.p[2]);
+        if (!r.hit && isGround() && Math.abs(d - r.r) < 2) { r.hit = true; const o = norm([P.p[0] - r.p[0], 0, P.p[2] - r.p[2]]); hurt([o[0] * 20, 17, o[2] * 20], 'stomp'); }
+      }
+      while (F.rings.length && F.rings[0].r > R.ringMax) F.rings.shift();
+
+      // --- Lomo: se arrodilla un momento, olas de espinas ---
+      if (kneelT > 0) kneelT -= dt;
+      titan.ctrl.kneel = kneelT > 0 ? 1 : 0;
+      if (F.phase === 2) {
+        const riding = P.on === body || (!P.on && PH.dist(body, P.p) < 12 && P.p[1] > body.pos[1] + 8);
+        if ((waveT -= dt) <= 0 && riding) { F.waves.push({ z: 50 }); waveT = R.waveEvery; emit('wave'); }
+        for (const w of F.waves) {
+          w.z -= R.waveSpeed * dt;
+          const l = PH.toLocal(body, P.p);
+          if (!w.hit && l[1] > 8 && Math.abs(l[2] - w.z) < 1.4) {
+            w.hit = true;
+            if (PH.dist(body, P.p) < R.waveH) { const b = PH.dirToWorld(body, [0, 0, -1]); hurt([b[0] * 13, 15, b[2] * 13], 'wave'); } else emit('dodge');
+          }
+        }
+        while (F.waves.length && F.waves[0].z < -50) F.waves.shift();
+      }
+
+      // --- Sacudidas (lomo y cabeza): avisa, sacude y tira a quien no se agarre ---
+      if (F.phase === 2 || F.phase === 3) {
+        const up = onTop(P.on);
+        if (F.warn > 0) { if ((F.warn -= dt) <= 0) { F.shaking = R.shakeFor; looseT = 0; emit('shake', { shake: 1 }); } }
+        else if (F.shaking > 0) {
+          F.shaking -= dt;
+          if (up && !P.gripping) looseT += dt; else looseT = 0;
+          if (looseT > 0.3) {
+            looseT = 0;
+            const n = P.n, a = Math.sin(F.time * 7) > 0 ? 1 : -1, side = PH.dirToWorld(body, [a, 0, 0]);
+            PH.fling(P, add(add(scale(n, 14), scale(side, 24)), [0, 19, 0]));
+            emit('flung', { shake: 0.8 });
+          }
+        } else if (up && (shakeT -= dt) <= 0) { F.warn = R.shakeWarn; shakeT = R.shakeEvery; titan.ctrl.roar = 1; emit('warn', { shake: 0.5 }); }
+        const s = F.shaking > 0 ? 1 : F.warn > 0 ? 0.12 : 0;
+        titan.ctrl.shake = F.phase === 2 ? s : s * 0.25;
+        titan.ctrl.headShake = F.phase === 3 ? s : 0;
+      }
+      if (throwT > 0 && (throwT -= dt) <= 0) { // cabezazo: te lanza por los aires
+        const f = PH.dirToWorld(body, [0, 0, 1]);
+        PH.fling(P, [f[0] * -4, 54, f[2] * -4]); P.hookWas = true;
+        emit('throw', { shake: 1.5, slow: 0.45, slowT: 0.9 });
+      }
+
+      // --- Corazón: pulsos que empujan ---
+      if (F.phase === 4) {
+        const c = F.nodePos(F.nodes.find((n) => n.phase === 4));
+        if (!F.pulse && (pulseT -= dt) <= 0 && len(sub(P.p, c)) < 70) { F.pulse = { t: 0, r: 0 }; pulseT = R.pulseEvery; emit('pulsewarn'); }
+        if (F.pulse) {
+          const u = F.pulse; u.t += dt;
+          if (u.t > R.pulseWarn) {
+            if (!u.r) emit('pulse', { p: c, shake: 0.8 });
+            u.r += 48 * dt;
+            const d = len(sub(P.p, c));
+            const dive = !P.on && dot(sub(P.v, PH.pointVel(body, P.p)), norm(sub(c, P.p))) > R.heartSpeed; // quien ya va lanzado al corazón atraviesa el pulso
+            if (!u.hit && !dive && Math.abs(d - u.r) < 2 && d < R.pulseR) { u.hit = true; const o = norm(sub(P.p, c)); hurt([o[0] * 30, 8, o[2] * 30], 'pulse'); }
+            if (u.r > R.pulseR) F.pulse = null;
+          }
+        }
+      }
+    };
+
+    // Pisotones: los suelta la animación del titán cuando el pie toca el suelo
+    F.on = (e) => {
+      if (e.type !== 'stomp') return;
+      if (F.phase < 5) F.rings.push({ p: e.p, r: 6 });
+      if (P.on && P.on.name.slice(2) === e.leg && !P.gripping) { const o = norm([P.n[0], 0, P.n[2]]); PH.fling(P, [o[0] * 22, 18, o[2] * 22]); emit('flung', {}); }
+    };
+
+    // --- Curación y paseo ---
+    function finale(dt) {
+      titan.ctrl.kneel = 0; titan.ctrl.shake = titan.ctrl.headShake = 0;
+      if (F.phase === 5) {
+        F.heal = clamp(F.t / R.healTime, 0, 1);
+        const k = clamp((F.t - 0.5) / 5.5, 0, 1), s = k * k * (3 - 2 * k);
+        const top = titan.restToWorld('body', [0, 95, 2]);
+        const pts = [F.from, titan.restToWorld('body', [66, 48, 26]), titan.restToWorld('body', [58, 122, 10]), top];
+        const q = 1 - s, B = [q * q * q, 3 * q * q * s, 3 * q * s * s, s * s * s];
+        if (F.carry) { PH.fling(P, [0, 0, 0]); P.noStick = 0; P.p = [0, 1, 2].map((i) => pts.reduce((a, p, j) => a + p[i] * B[j], 0)); }
+        if (k >= 1) F.carry = false;
+        titan.ctrl.speedMul = F.t > 7 ? 1 : 0;
+        if (F.t > R.healTime) { F.phase = 6; F.t = 0; F.goal = GOALS[6]; emit('phase', { phase: 6, goal: F.goal }); }
+      } else if (F.t > R.rideTime && !F.done) { F.done = true; emit('end'); }
+      titan.ctrl.look = null;
+    }
+    F.idle = () => { titan.ctrl.look = null; };
+
+    // --- Enseñar los controles una sola vez, cuando tocan ---
+    const HINTS = ['hook', 'launch', 'grip', 'go'];
+    function hints(dt) {
+      hintT += dt;
+      const id = HINTS[F.hint];
+      F.hintId = F.phase < 5 && id ? id : null;
+      const ok = id === 'hook' ? P.rope && P.rope.t > 0.8 : id === 'launch' ? P.events.some((e) => e.type === 'launch') : id === 'grip' ? (P.gripping || (P.rope && P.reeling)) : hintT > 9;
+      if ((ok && hintT > 1) || hintT > (id === 'hook' ? 60 : 18)) { F.hint++; hintT = 0; }
+    }
+
+    F.reset();
+    return F;
+  }
+  globalThis.createFight = createFight;
+  if (typeof module !== 'undefined') module.exports = { createFight, RULES };
+})();

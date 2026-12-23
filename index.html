@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta name="robots" content="noindex">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#2b2140">
+<title>Bloomstrider</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+  @font-face{font-family:Caprasimo;src:url(lib/caprasimo.woff2) format("woff2")}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;overflow:hidden;background:#2b2140;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #hud{pointer-events:none}
+  #fade{position:fixed;inset:0;background:#2a1430;opacity:0;pointer-events:none}
+#msg{position:fixed;inset:0;display:grid;place-items:center;padding:32px;text-align:center;font:400 22px/1.5 Caprasimo,serif;color:#f3dcb4;background:#2b2140;transition:opacity .9s}
+  #msg.off{opacity:0;pointer-events:none}
+  .sr{position:fixed;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+</style>
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","three/addons/":"./lib/addons/"}}</script>
+<link rel="modulepreload" href="lib/three.module.min.js">
+<link rel="modulepreload" href="lib/three.core.js">
+<link rel="preload" href="lib/caprasimo.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body>
+<div id="msg" role="status"></div>
+<div id="fade" aria-hidden="true"></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="lang.js"></script>
+<script>document.getElementById('msg').textContent = L('El titán está despertando…');</script>
+<script src="physics.js"></script>
+<script src="world.js"></script>
+<script src="titan.js"></script>
+<script src="fight.js"></script>
+<script src="progress.js"></script>
+<script src="art.js"></script>
+<script src="hero.js"></script>
+<script src="view.js"></script>
+<script src="titan-view.js"></script>
+<script src="nature.js"></script>
+<script src="audio.js"></script>
+<script src="menu.js"></script>
+<script src="game.js"></script>
+<script type="module">
+// Lo único que es módulo es este bloque: three.js llega por CDN y el resto son scripts normales, así abre con doble clic.
+try {
+  const THREE = await import('three');
+  const { mergeGeometries, mergeVertices } = await import('three/addons/utils/BufferGeometryUtils.js');
+  const { RoundedBoxGeometry } = await import('three/addons/geometries/RoundedBoxGeometry.js');
+  await document.fonts.load('100px Caprasimo').catch(() => {});
+  await startGame(THREE, { mergeGeometries, mergeVertices, RoundedBoxGeometry });
+  document.getElementById('msg').className = 'off';
+} catch (e) {
+  console.error(e);
+  document.getElementById('msg').textContent = L('No se puede abrir el juego. Hace falta conexión a internet y un navegador con WebGL 2.');
+}
+</script>
+</body>
+</html>
