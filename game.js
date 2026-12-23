@@ -42,20 +42,24 @@ globalThis.startGame = async function startGame(THREE, addons) {
   const view = createView(THREE, art, addons, scene, { small });
 
   // Calidad adaptativa: q es la escala del dibujo de la escena; el filtro de pincel disimula la diferencia.
-  const quality = { q: small ? 1 : 0.9, min: 0.5, max: small ? 1.5 : 1, ms: 14, wait: 2, fps: 60 };
+  const quality = { q: small ? 1.5 : 0.9, min: small ? 0.75 : 0.5, max: small ? 2 : 1, ms: 14, wait: 2, fps: 60 };
   // Antes que perder nitidez se dibuja menos hierba y las sombras van a la mitad de fotogramas
   const fields = [];
+  // El tamaño manda el lienzo, no la ventana: al girar el iPhone innerWidth llega tarde y la imagen se quedaba estirada
+  const view2d = { w: 0, h: 0, r: 0 };
   function applyQuality() {
-    painter.setSize(innerWidth, innerHeight, quality.q);
+    const { w, h } = view2d, r = small ? Math.min(devicePixelRatio || 1, quality.q > 1 ? 2 : 1.5) : 1; // en el móvil, letras y runas nítidas
+    if (r !== view2d.r) { view2d.r = r; renderer.setPixelRatio(r); }
+    renderer.setSize(w, h, false);
+    painter.setSize(w, h, quality.q, clamp(h / 700, 0.6, 1));
     if (!fields.length) scene.traverse((m) => { if (m.userData.full) fields.push(m); });
     quality.d = small ? 1 : mix(0.35, 1, sat((quality.q - 0.65) / 0.25));
     for (const m of fields) m.count = Math.ceil(m.userData.full * quality.d);
     renderer.shadowMap.autoUpdate = quality.d > 0.9;
   }
   function resize() {
-    const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(1);
-    renderer.setSize(w, h, false);
+    const w = view2d.w = canvas.clientWidth || innerWidth, h = view2d.h = canvas.clientHeight || innerHeight;
+    scrollTo(0, 0);
     applyQuality();
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
@@ -327,8 +331,9 @@ globalThis.startGame = async function startGame(THREE, addons) {
     const roped = !!P.rope, vRel = P.v, sp = Math.hypot(vRel[0], vRel[1], vRel[2]);
     const portrait = camera.aspect < 1;
     state.kick = damp(state.kick || 0, 0, 2.2, dt);
-    const base = portrait ? 76 : 64;
-    state.fov = damp(state.fov, base + sat((sp - 14) / 50) * 24 + state.kick * 7, 5, dt);
+    const wide = sat((camera.aspect - 1.8) / 0.8); // móvil tumbado: menos gran angular, para que el héroe y el titán se vean grandes
+    const base = portrait ? 76 : mix(64, 55, wide);
+    state.fov = damp(state.fov, base + sat((sp - 14) / 50) * mix(24, 17, wide) + state.kick * 7, 5, dt);
     state.dist = damp(state.dist, (fight.phase === 6 ? 13 : P.on ? 8.5 : 10.5) + sat(sp / 70) * 4, 3.5, dt);
     camera.fov = state.fov;
     // El objetivo sigue al jugador exactamente (así no tiembla sobre el titán) y solo suaviza el cambio de altura del punto de mira
@@ -393,6 +398,7 @@ globalThis.startGame = async function startGame(THREE, addons) {
   function frame(now) {
     const raw = Math.max(0, (now - last) / 1000); last = now;
     adapt(raw);
+    if (canvas.clientWidth !== view2d.w || canvas.clientHeight !== view2d.h) resize();
     tick(Math.min(raw, 0.05));
   }
   function tick(dt) {

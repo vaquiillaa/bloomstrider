@@ -1459,7 +1459,7 @@
         });
       } else if (shortLand) {
         const mw = clamp(W * 0.25, 185, 240), mh = clamp(H * 0.76, 220, 310);
-        const mx = pxX(W * 0.165), my = 0;
+        const mx = pxX(Math.max(W * 0.165, safe.left + mw * 0.5 + 14)), my = 0;
         addStone(screens.menu, gMenu, { kind: 'monolith', isMenhir: true, w: mw, h: mh, depth: 24, x: mx, y: my, z: 0, rot: -0.052, seed: 2, delay: 0 });
         const bh = clamp(H * 0.135, 48, 54), bw = clamp(W * 0.205, 160, 200);
         const monoRight = mx + mw * 0.5;
@@ -1528,11 +1528,11 @@
 
       // --- PAUSA ('pause') ---
       {
-        const bh = clamp((H - 120) / 7.2, 48, 60);
+        const two = shortLand, bh = two ? 50 : clamp((H - 120) / 7.2, 48, 60); // tumbado: dos columnas
         const bw = portrait ? clamp(W * 0.72, 230, 290) : clamp(W * 0.27, 235, 300);
         const hh = clamp(bh * 1.08, 50, 66);
         const step = bh - 1;
-        const totalH = hh + 5 * step;
+        const totalH = hh + (two ? 3 : 5) * step;
         const startY = totalH * 0.5 - hh * 0.5;
         addStone(screens.pause, gPause, { kind: 'header', label: L('Pausa'), w: bw * 0.88, h: hh, depth: 22, x: -6, y: startY, z: 35, rot: -0.026, seed: 31, delay: 0 });
         const pItems = [
@@ -1545,7 +1545,7 @@
         pItems.forEach(([label, fn], i) => {
           const b = addBtn('pause', gPause, {
             kind: 'button', label, action: fn, w: bw + ((i % 3) - 1) * 10, h: bh, depth: 18,
-            x: ((i % 2) ? 9 : -7) + (i === 4 ? 4 : 0), y: startY - hh * 0.5 - bh * 0.46 - i * step, z: (4 - i) * 7,
+            x: (two && i ? (i % 2 ? -1 : 1) * (bw * 0.5 + 3) : (i % 2) ? 9 : -7) + (i === 4 ? 4 : 0), y: startY - hh * 0.5 - bh * 0.46 - (two ? Math.ceil(i / 2) : i) * step, z: (4 - i) * 7,
             rot: (i % 2 ? 1 : -1) * (0.02 + (i % 3) * 0.005), seed: 35 + i * 3, delay: 0.07 * (i + 1),
           });
           if (i === 3) soundBtns.push(b);
@@ -1555,25 +1555,25 @@
       // --- FINAL ('end', aspecto curado con flores y musgo) ---
       {
         const mw = portrait ? Math.round(W * 0.82) : clamp(W * 0.46, 390, 560);
-        const mh = portrait ? clamp(H * 0.34, 240, 310) : clamp(H * 0.46, 220, 310);
-        const bh = clamp(H * 0.08, 50, 62), bw = clamp(mw * 0.45, 165, 225);
+        const mh = portrait ? clamp(H * 0.34, 240, 310) : shortLand ? Math.min(H - 84, 290) : clamp(H * 0.46, 220, 310);
+        const bh = shortLand ? 50 : clamp(H * 0.08, 50, 62), bw = shortLand ? 170 : clamp(mw * 0.45, 165, 225);
         endMonolith = addStone(screens.end, gEnd, {
           kind: 'end', timeStr: endTimeStr, prize: prizeText, healed: true, w: mw, h: mh, depth: 24,
-          x: 0, y: portrait ? H * 0.14 : bh * 0.65, z: 0, rot: -0.02, seed: 51, taper: 0.03, delay: 0,
+          x: 0, y: portrait ? H * 0.14 : shortLand ? H * 0.5 - 10 - mh * 0.5 : bh * 0.65, z: 0, rot: -0.02, seed: 51, taper: 0.03, delay: 0,
         });
-        const by = portrait ? -H * 0.24 : -mh * 0.5 - bh * 0.05;
+        const by = portrait ? -H * 0.24 : shortLand ? -H * 0.5 + Math.max(safe.bottom, 8) + bh * 0.5 : -mh * 0.5 - bh * 0.05;
         if (portrait) {
           addBtn('end', gEnd, { kind: 'button', label: L('Jugar otra vez'), healed: true, action: () => opts.play?.(), w: bw + 28, h: bh, depth: 18, x: -6, y: by + bh * 0.5, z: 14, rot: 0.024, seed: 55, delay: 0.07 });
           addBtn('end', gEnd, { kind: 'button', label: L('Portada'), healed: true, action: () => opts.home?.(), w: bw + 6, h: bh, depth: 18, x: 10, y: by - bh * 0.44, z: 7, rot: -0.028, seed: 59, delay: 0.14 });
         } else {
-          addBtn('end', gEnd, { kind: 'button', label: L('Jugar otra vez'), healed: true, action: () => opts.play?.(), w: bw + 14, h: bh, depth: 18, x: -bw * 0.54, y: by, z: 14, rot: -0.025, seed: 55, delay: 0.07 });
-          addBtn('end', gEnd, { kind: 'button', label: L('Portada'), healed: true, action: () => opts.home?.(), w: bw - 10, h: bh, depth: 18, x: bw * 0.54, y: by - 4, z: 7, rot: 0.028, seed: 59, delay: 0.14 });
+          addBtn('end', gEnd, { kind: 'button', label: L('Jugar otra vez'), healed: true, action: () => opts.play?.(), w: bw + 14, h: bh, depth: 18, x: -bw * (shortLand ? 1.03 : 0.54), y: by, z: 14, rot: -0.025, seed: 55, delay: 0.07 });
+          addBtn('end', gEnd, { kind: 'button', label: L('Portada'), healed: true, action: () => opts.home?.(), w: bw - 10, h: bh, depth: 18, x: bw * (shortLand ? 0.98 : 0.54), y: by - (shortLand ? 0 : 4), z: 7, rot: 0.028, seed: 59, delay: 0.14 });
         }
       }
 
       { // el altar también desde el final, que es cuando se ganan flores
         const e = buttons.end, p = e[1], w = p.w, h = p.h;
-        const b = addBtn('end', gEnd, { kind: 'button', label: L('Altar'), healed: true, action: openShrine, w, h, depth: 18, x: portrait ? -4 : 0, y: portrait ? p.baseY - h * 0.94 : p.baseY - h * 0.9, z: 3, rot: 0.02, seed: 63, delay: 0.2 });
+        const b = addBtn('end', gEnd, { kind: 'button', label: L('Altar'), healed: true, action: openShrine, w, h, depth: 18, x: portrait ? -4 : 0, y: shortLand ? p.baseY : portrait ? p.baseY - h * 0.94 : p.baseY - h * 0.9, z: 3, rot: 0.02, seed: 63, delay: 0.2 });
         b.say = L('Altar');
       }
 
@@ -1589,15 +1589,18 @@
       }
       const progW = clamp(W * 0.16, 126, 180), progH = 38;
       const prog = createStone(gHud, { kind: 'progress', darkLit: true, total: 4, lit: 0, phase: 1, w: progW, h: progH, depth: 16, x: pxX(lifeStartX + 132 + progW * 0.5), y: pxY(topY), rot: 0.018, seed: 78, initGlow: 1 });
-      const goalW = portrait ? Math.round(W * 0.84) : clamp(W * 0.44, 320, 480), goalH = portrait ? 62 : 56;
+      // Móvil tumbado: los avisos van en el hueco de arriba, entre las runas y la pausa, sin tapar el centro
+      const slotL = lifeStartX + 140 + progW, slotR = W - safe.right - 68, slot = touch && !portrait, slotX = slot ? pxX((slotL + slotR) * 0.5) : 0, slotW = clamp(slotR - slotL, 270, 420);
+      const goalW = slot ? slotW : portrait ? Math.round(W * 0.84) : clamp(W * 0.44, 320, 480), goalH = portrait ? 62 : 56;
       const goal = createStone(gHud, { kind: 'tablet', darkLit: true, label: '', w: goalW, h: goalH, depth: 18, x: 0, y: H * 0.5 + 80, rot: -0.015, seed: 82 });
-      goal.restY = pxY(safe.top + (portrait || W * 0.5 - goalW * 0.5 < lifeStartX + 140 + progW ? 86 : 44)); // debajo si pisaría las runas
+      goal.restX = slotX;
+      goal.restY = pxY(safe.top + (slot ? 36 : portrait || W * 0.5 - goalW * 0.5 < lifeStartX + 140 + progW ? 86 : 44)); // debajo si pisaría las runas
       goal.mesh.visible = false;
 
-      const hintW = portrait ? Math.round(W * 0.86) : touch ? clamp(W * 0.42, 320, 520) : clamp(W * 0.5, 360, 600), hintH = portrait ? 92 : touch ? 74 : 92;
-      const hintBottom = touch ? (portrait ? safe.bottom + 252 : safe.bottom + 46) : Math.max(safe.bottom + 42, 46);
+      const hintW = portrait ? Math.round(W * 0.86) : touch ? slotW : clamp(W * 0.5, 360, 600), hintH = portrait ? 92 : touch ? 66 : 92;
+      const hintBottom = touch ? H - safe.top - (portrait ? 116 : 40) : Math.max(safe.bottom + 42, 46);
       const hint = createStone(gHud, { kind: 'tablet', big: true, darkLit: true, label: '', w: hintW, h: hintH, depth: 18, x: 0, y: pxY(H - hintBottom), rot: 0.014, seed: 86 });
-      hint.restY = pxY(H - hintBottom);
+      hint.restX = slotX; hint.restY = pxY(H - hintBottom);
       hint.mesh.visible = false;
 
       const arrow = createStone(gHud, { kind: 'pebble', icon: 'arrow', pebble: true, w: 38, h: 38, depth: 14, x: 0, y: 0, seed: 91, initGlow: 1.35 });
@@ -2046,9 +2049,9 @@
       if (fight.goal && fight.goal !== lastGoal && fight.phase !== 5) showGoal(fight.goal);
       const lesson = fight.phase === 1 && fight.hint < 6; // de uno en uno: el objetivo espera a que acabe la lección
       if (goalT > 0 && !lesson) goalT -= dt;
-      const gTargetY = goalT > 0 && !lesson ? hud.goal.restY : H * 0.5 + hud.goal.h + 24;
+      const gTargetY = goalT > 0 && !lesson && !(touch && lastHintKey.length > 1) ? hud.goal.restY : H * 0.5 + hud.goal.h + 24;
       hud.goal.curY = damp(hud.goal.curY, gTargetY, 7.5, dt);
-      hud.goal.mesh.position.set(0, hud.goal.curY, 2);
+      hud.goal.mesh.position.set(hud.goal.restX, hud.goal.curY, 2);
       hud.goal.mesh.visible = hud.goal.curY < H * 0.5 + hud.goal.h + 18;
       if (hud.goal.mesh.visible) {
         if (hud.goal.goldT > 0) hud.goal.goldT = Math.max(0, hud.goal.goldT - dt);
@@ -2084,12 +2087,12 @@
         }
       }
       const hShow = !!hText;
-      const hY = hShow ? hud.hint.restY : -H * 0.5 - hud.hint.h - 24;
+      const hTop = touch, hY = hShow ? hud.hint.restY : (hTop ? 1 : -1) * (H * 0.5 + hud.hint.h + 24); // en el móvil baja desde arriba: abajo tapaba al héroe
       hud.hint.curY = damp(hud.hint.curY, hY, 9, dt);
       const shakeX = urgent && fight.warn > 0 && !still ? Math.sin(uiTime * 54) * 3.5 : 0;
       const shakeY = urgent && fight.warn > 0 && !still ? Math.cos(uiTime * 61) * 2.5 : 0;
-      hud.hint.mesh.position.set(shakeX, hud.hint.curY + shakeY, 2);
-      hud.hint.mesh.visible = hud.hint.curY > -H * 0.5 - hud.hint.h - 16;
+      hud.hint.mesh.position.set(hud.hint.restX + shakeX, hud.hint.curY + shakeY, 2);
+      hud.hint.mesh.visible = Math.abs(hud.hint.curY) < H * 0.5 + hud.hint.h + 16;
       if (hud.hint.mesh.visible) {
         if (hud.hint.goldT > 0) hud.hint.goldT = Math.max(0, hud.hint.goldT - dt);
         hud.hint.sweep = Math.min(1.45, hud.hint.sweep + dt * 2.4);

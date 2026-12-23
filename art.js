@@ -435,10 +435,10 @@ float healAt(vec3 r,float w){float m=0.;for(int i=0;i<14;i++)m=max(m,smoothstep(
         #include <colorspace_fragment>
       }`);
 
-    function setSize(w, h, dpr = 1) {
+    function setSize(w, h, dpr = 1, brush = 1) {
       const pw = Math.max(1, Math.round(w * dpr)), ph = Math.max(1, Math.round(h * dpr));
       target.setSize(pw, ph);
-      px.set(1 / Math.max(1, w), 1 / Math.max(1, h));
+      px.set(brush / Math.max(1, w), brush / Math.max(1, h));
       const a = Math.max(1, w >> 2), b = Math.max(1, h >> 2);
       g1.setSize(a, b); g2.setSize(a, b); gp.set(1 / a, 1 / b);
     }
